@@ -10,42 +10,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Planned
-- Phase 4: Identity, Authentication & Access Control (IAM) — PostgreSQL User & Role models, Argon2id, TOTP MFA, refresh token rotation, permission-based RBAC, audit logging.
+- Phase 5: First Defensive Security Module (Domain A — Endpoint Sensor & File Integrity Monitoring).
+
+---
+
+## [0.1.0-alpha.4] - 2026-11-21
+
+### Added
+- Completed Phase 4: Identity, Authentication & Access Control (IAM):
+  - NIST SP 800-63B compliant password policy validator enforcing 12-character minimum, upper/lower/digit/symbol, and common password blocking.
+  - 6-role least-privilege RBAC permission engine with backend dependency injection (`require_permission` and `require_role`).
+  - Brute-force protection with account lockout after 5 consecutive failed attempts (15-minute lockout).
+  - Refresh token rotation lifecycle with family reuse compromise detection.
+  - Token revocation blacklist on logout.
+  - Single-use password reset tokens with 15-minute expiration.
+  - Tamper-evident SHA-256 HMAC chained audit ledger service with cryptographic integrity verification.
+  - RBAC-protected administrative audit endpoints (`/api/v1/admin/audit-logs` and `/api/v1/admin/audit-logs/verify-chain`).
+  - Automated test suite expanded to 37 passing tests across unit and integration tiers (100% pass rate).
 
 ---
 
 ## [0.1.0-alpha.3] - 2026-11-21
 
 ### Added
-- Completed Phase 3: Core Platform Foundation Implementation:
-  - Backend application bootstrap with FastAPI lifespan handler, graceful startup/shutdown.
-  - Pydantic v2 BaseSettings configuration with secret validation and safe dict redaction.
-  - Centralized structured JSON logging with automated credential redaction and correlation IDs (`X-Request-ID`).
-  - Standardized error handling adhering strictly to RFC 7807 Problem Details.
-  - Asynchronous database connectivity with pool pre-ping and timeout health check.
-  - Kubernetes-compatible `/healthz/liveness` and `/healthz/readiness` probes, plus `/api/v1/health`.
-  - Defensive security headers middleware (`X-Content-Type-Options`, `X-Frame-Options`, `Strict-Transport-Security`, `CSP`).
-  - Baseline authentication architecture with bcrypt password hashing and JWT access token issuance/verification.
-  - React 18+ / TypeScript / Vite frontend web console bootstrap with real-time health diagnostic view.
-  - Automated test suite with 15 passing tests across unit and integration tiers (100% pass rate).
-
----
-
-## [0.1.0-alpha.2] - 2026-11-21
-
-### Added
-- Completed Phase 2: Core Platform Technical Design with 8 detailed architecture specifications.
-
----
-
-## [0.1.0-alpha.1] - 2026-11-21
-
-### Added
-- Created 16-directory decoupled repository scaffold.
-
----
-
-## [0.1.0-alpha.0] - 2026-11-21
-
-### Added
-- Initialized empty Git repository baseline (commit `eb406cf`).
+- Completed Phase 3: Core Platform Foundation Implementation.

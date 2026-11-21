@@ -4,10 +4,11 @@ Aggregates all version 1 endpoints under the /api/v1 prefix.
 """
 
 from fastapi import APIRouter
-from backend.app.api.v1.endpoints import auth, health
+from backend.app.api.v1.endpoints import admin, auth, health
 
 api_router = APIRouter()
 
 # Register sub-routers
 api_router.include_router(health.router, tags=["Health & Diagnostics"])
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+api_router.include_router(admin.router, prefix="/admin", tags=["Administration & Audit"])

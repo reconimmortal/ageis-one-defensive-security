@@ -15,7 +15,7 @@ async def test_login_success(async_client: AsyncClient):
     data = response.json()
     assert "access_token" in data
     assert data["token_type"] == "bearer"
-    assert "SuperAdmin" in data["roles"]
+    assert "Platform Owner" in data["roles"]
 
 
 @pytest.mark.asyncio
@@ -47,7 +47,7 @@ async def test_get_current_user_profile(async_client: AsyncClient):
     assert profile_resp.status_code == 200
     profile = profile_resp.json()
     assert profile["email"] == "admin@aegis-one.com"
-    assert "SuperAdmin" in profile["roles"]
+    assert "Platform Owner" in profile["roles"]
 
 
 @pytest.mark.asyncio
