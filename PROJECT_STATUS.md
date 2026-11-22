@@ -2,11 +2,11 @@
 
 > **Canonical Tracking Document.** Mirrored with [`docs/tracking/PROJECT_STATUS.md`](file:///C:/Users/acer/OneDrive/Attachments/AGEIS_ONE/docs/tracking/PROJECT_STATUS.md).
 
-**Current Phase:** Phase 4 — Identity, Authentication & Access Control (IAM)  
-**Status Date:** 2026-11-21  
-**Project Phase Status:** Phase 4 Complete (37/37 Tests Passing) / Awaiting Phase 5 Authorization  
+**Current Phase:** Phase 5 — Domain A: Endpoint Sensor & File Integrity Monitoring (FIM)  
+**Status Date:** 2026-11-22  
+**Project Phase Status:** Phase 5 Complete (105 Passing Tests) / Awaiting Phase 6 Authorization  
 **Workspace Path:** `C:\Users\acer\OneDrive\Attachments\AGEIS_ONE`  
-**Overall Engineering Readiness Index (ERI):** `42.5%` *(IAM Engine Operational, RBAC Enforced, 37 Passing Tests)*
+**Overall Engineering Readiness Index (ERI):** `59.50%` *(Sensor Daemon, FIM Baseline Engine, API Ingestion, 105 Passing Tests)*
 
 ---
 
@@ -16,13 +16,13 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
 
 | Pillar | Weight ($W_i$) | Progress ($C_i$) | Weighted Contribution | Status & Evidence |
 | :--- | :---: | :---: | :---: | :--- |
-| **1. Architecture & Documentation** | 15% | **80.0%** | **12.00%** | Plan A scope, 16-directory layout, 8 technical design specs, updated IAM & RBAC specifications. |
-| **2. Implemented Product Features** | 35% | **28.6%** | **10.00%** | Core bootstrap, async database pool, RFC 7807 error handler, full IAM service, RBAC engine, tamper-evident audit ledger. |
-| **3. Automated Testing & QA** | 15% | **50.0%** | **7.50%** | 37 automated unit and integration tests executed with 100% pass rate (`pytest -v`). |
-| **4. Defensive Security Validation** | 15% | **40.0%** | **6.00%** | Password policy complexity, account lockout (5 attempts), token revocation, refresh family reuse defense, SHA-256 HMAC audit chain. |
-| **5. Deployment, Packaging & DevOps**| 10% | **20.0%** | **2.00%** | Vite config, package.json, pytest.ini, and local environment configs active. |
-| **6. Governance, Audit & Operational Docs**| 10% | **50.0%** | **5.00%** | Task audit log actively maintained; clean Git history preserved. |
-| **Total Engineering Readiness** | **100%** | — | **42.50%** | **Phase 4 IAM Complete (37/37 Tests Passing)** |
+| **1. Architecture & Documentation** | 15% | **85.0%** | **12.75%** | Plan A scope, 16-directory layout, 9 technical design specs including ENDPOINT_SENSOR_FIM.md. |
+| **2. Implemented Product Features** | 35% | **45.0%** | **15.75%** | Sensor daemon, SHA-256 baseline engine, watchdog FIM, debounce queue, endpoint inventory API, FIM ingest. |
+| **3. Automated Testing & QA** | 15% | **75.0%** | **11.25%** | 105 automated unit and integration tests executed with 100% pass rate (`pytest tests/`). |
+| **4. Defensive Security Validation** | 15% | **65.0%** | **9.75%** | HMAC-signed baselines, path traversal prevention, symlink safety, token auth on sensor comms, audit integration. |
+| **5. Deployment, Packaging & DevOps**| 10% | **35.0%** | **3.50%** | Windows deployment runbook, sensor background execution architecture, pytest configuration. |
+| **6. Governance, Audit & Operational Docs**| 10% | **65.0%** | **6.50%** | Task audit log actively maintained; clean Git history preserved. |
+| **Total Engineering Readiness** | **100%** | — | **59.50%** | **Phase 5 Endpoint Sensor & FIM Complete (105/105 Tests Passing)** |
 
 ---
 
@@ -34,11 +34,33 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
 - [x] **Gate 3: Core Platform Technical Design & Architecture Specs** — Completed (Phase 2).
 - [x] **Gate 4: Core Platform Foundation Implementation & Tests** — Completed (Phase 3).
 - [x] **Gate 5: Phase 4 Identity, Authentication & Access Control (IAM)** — Completed (37/37 tests passing).
-- [ ] **Gate 6: Phase 5 First Defensive Security Module (Domain A Endpoint Sensor & FIM)** — Next.
+- [x] **Gate 6: Phase 5 First Defensive Security Module (Domain A Endpoint Sensor & FIM)** — Completed (105 passing tests).
+- [ ] **Gate 7: Phase 6 Threat Detection & SIEM Engine (Domain B)** — Next.
 
 ---
 
 ## 3. Task Execution Audit Log
+
+### Task [TASK-006]: Phase 5 Endpoint Sensor & File Integrity Monitoring (FIM)
+- **Completed:** 2026-11-22 | **Status:** `IMPLEMENTED` | Phase 5
+- **Description:** Implement lightweight Windows endpoint sensor daemon with lifecycle management, deterministic device identity, sensor configuration with path traversal guard, streaming SHA-256 baseline engine with HMAC-SHA256 tamper-evident signing, watchdog and polling FIM monitor with 500ms event debouncing and bounded backpressure queues (10,000 items), periodic sensor health telemetry, authenticated HTTPS communications client with retry and Bearer token auth, central endpoint inventory and FIM event ingestion APIs with UUID deduplication, structured versioned event schema (`FIMEvent` v1.0), and HMAC audit ledger integration for critical events. Authored 68 new tests bringing test suite to 105 total passing tests.
+- **Files Created/Modified:**
+  - `sensor/sensor_main.py`
+  - `sensor/core/identity.py`
+  - `sensor/core/sensor_config.py`
+  - `sensor/core/health.py`
+  - `sensor/fim/event_schema.py`
+  - `sensor/fim/baseline.py`
+  - `sensor/fim/monitor.py`
+  - `sensor/comms/client.py`
+  - `backend/app/models/endpoint.py`
+  - `backend/app/services/endpoint_service.py`
+  - `backend/app/api/v1/endpoints/endpoint_security.py`
+  - `backend/app/api/v1/router.py`
+  - `tests/unit/test_sensor/test_fim_core.py`
+  - `tests/integration/endpoint/test_endpoint_api.py`
+  - `docs/architecture/endpoint/ENDPOINT_SENSOR_FIM.md`
+  - `pytest.ini`
 
 ### Task [TASK-001]: Project Initialization & Baseline Tracking System
 - **Completed:** 2026-11-21 | **Status:** `IMPLEMENTED` | Commit: `eb406cf`

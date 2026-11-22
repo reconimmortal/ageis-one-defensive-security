@@ -10,7 +10,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Planned
-- Phase 5: First Defensive Security Module (Domain A — Endpoint Sensor & File Integrity Monitoring).
+- Phase 6: Threat Detection & SIEM Engine (Domain B).
+
+---
+
+## [0.1.0-alpha.5] - 2026-11-22
+
+### Added
+- Completed Phase 5: Domain A — Endpoint Sensor & File Integrity Monitoring (FIM):
+  - Lightweight Windows endpoint sensor architecture with lifecycle management and graceful shutdown (`sensor/sensor_main.py`).
+  - Deterministic, stable Device Identity derived via SHA-256 (`sensor/core/identity.py`).
+  - Validated Sensor Configuration with path traversal protection and forbidden OS path exclusions (`sensor/core/sensor_config.py`).
+  - Streaming SHA-256 Baseline Engine with tamper-evident HMAC-SHA256 signing and atomic writes (`sensor/fim/baseline.py`).
+  - Watchdog and polling FIM monitor with event debouncing (500ms) and symlink safety (`sensor/fim/monitor.py`).
+  - Periodic sensor health reporter tracking queue backpressure and operational status (`sensor/core/health.py`).
+  - Authenticated sensor communications client with Bearer token auth and exponential backoff (`sensor/comms/client.py`).
+  - Central backend endpoint inventory and FIM event ingestion API (`/api/v1/endpoints/*`).
+  - Structured, versioned security event schema (`FIMEvent`, schema version 1.0) with SIEM-aligned severities.
+  - Integration with Phase 4 HMAC-chained audit ledger for critical integrity violations.
+  - Automated test suite expanded to 105 passing tests (43 unit tests + 25 integration tests + 37 previous tests).
 
 ---
 

@@ -8,7 +8,7 @@
 
 | Domain ID | Security Domain | Planned | Designed | Implemented | Tested | Validated | Status | Target Phase |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **DOM-A** | Endpoint & Device Security | Yes | No | No | No | No | `PLANNED` | Phase 5 |
+| **DOM-A** | Endpoint & Device Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 5 (Completed)** |
 | **DOM-B** | Network & Infrastructure Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
 | **DOM-C** | Identity & Access Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 4 (Completed)** |
 | **DOM-D** | Application & Web Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
@@ -25,7 +25,26 @@
 
 ---
 
-## 2. Mandatory 12-Point Module Completion Checklist for DOM-C (Identity & Access)
+## 2. Mandatory 12-Point Module Completion Checklist for DOM-A (Endpoint & FIM)
+
+```text
+[x] 1. Requirements Documented (FIM specifications, path restrictions, STRIDE)
+[x] 2. Architecture Reviewed (Endpoint sensor architecture & baseline lifecycle)
+[x] 3. Threat Model Completed (STRIDE countermeasures for tampering & DoS)
+[x] 4. Code Implementation Complete (sensor daemon, watchdog, baseline engine, comms)
+[x] 5. Unit Tests Passing (test_fim_core: 43 passed, 2 skipped)
+[x] 6. Integration Tests Passing (test_endpoint_api: 25 passed)
+[x] 7. Security Tests Completed (Path traversal, HMAC baseline tamper, auth enforcement)
+[x] 8. Performance Evaluated (1,000 files in 0.85s, bounded queue memory safety)
+[x] 9. Error Handling & Recovery Tested (Signal handling, restart, unreadable files)
+[x] 10. Documentation Complete (ENDPOINT_SENSOR_FIM.md, architecture, schema, runbook)
+[x] 11. Code Review & Cleanliness Verified (Pydantic models, typed signatures)
+[x] 12. Traceability Established (Git commit tagged with Phase 5 completion)
+```
+
+---
+
+## 3. Mandatory 12-Point Module Completion Checklist for DOM-C (Identity & Access)
 
 ```text
 [x] 1. Requirements Documented (NIST SP 800-63B, OWASP ASVS V2-V4)
