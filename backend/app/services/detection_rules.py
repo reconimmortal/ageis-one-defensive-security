@@ -718,6 +718,9 @@ class ThreatDetectionEngine:
             Rule005UnusualEndpointActivityStorm(),
             Rule006CompoundThreatChain(),
             Rule007AccountCompromiseIndicator(),
+            # Phase 7: Threat Intelligence IoC Hit rule — registered here as the
+            # ThreatIntelligenceService is now a live Phase 7 service.
+            Rule008ThreatIntelIoCHit(),
         ]
         for rule in default_rules:
             self._rules[rule.rule_id] = rule

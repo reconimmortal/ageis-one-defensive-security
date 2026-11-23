@@ -28,6 +28,8 @@ from backend.app.models.siem import (
 )
 from backend.app.services.correlation_engine import correlation_engine
 from backend.app.services.detection_rules import detection_engine
+# Phase 7: Threat Intelligence IoC matching service — integrated into ingest pipeline
+from backend.app.services.threat_intel_service import threat_intel_service
 
 logger = logging.getLogger("aegis.backend.siem_service")
 
@@ -141,6 +143,19 @@ class SiemService:
 
         # Register with correlation engine
         correlation_engine.add_event(normalized)
+
+        # Phase 7: Threat Intelligence IoC matching — run against newly ingested event.
+        # Matches are stored internally in threat_intel_service and surfaced via RULE-008
+        # during detection_engine.evaluate_events() below (which now includes RULE-008).
+        try:
+            ioc_matches = threat_intel_service.match_event(normalized)
+            if ioc_matches:
+                logger.info(
+                    f"ThreatIntel: {len(ioc_matches)} IoC match(es) for event '{normalized.event_id}' "
+                    f"in tenant '{tenant_id}' — will surface via RULE-008 alert."
+                )
+        except Exception as ti_exc:
+            logger.warning(f"ThreatIntel match_event failed non-critically for '{normalized.event_id}': {ti_exc}")
 
         # Evaluate detection rules strictly within tenant events buffer
         recent_tenant_events = tenant_events[-50:]
