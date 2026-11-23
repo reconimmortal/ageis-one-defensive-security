@@ -122,7 +122,7 @@ class IAMService:
         if not valid:
             return False, msg, None
 
-        assigned_roles = roles or [RoleName.READ_ONLY_VIEWER]
+        assigned_roles = roles if roles is not None else [RoleName.READ_ONLY_VIEWER]
         new_id = str(uuid.uuid4())
         hashed = hash_password(password)
 

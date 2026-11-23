@@ -8,10 +8,13 @@ import hmac
 import json
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel
 
 from backend.app.core.config import settings
+
+# Type alias for clarity
+Tuple_Result = Tuple[bool, str, int]
 
 
 class AuditEntry(BaseModel):
@@ -143,10 +146,6 @@ class AuditService:
 
         return True, "Audit chain integrity verified. Zero tampering detected.", len(self._entries)
 
-
-# Type alias for clarity
-from typing import Tuple
-Tuple_Result = Tuple[bool, str, int]
 
 # Global singleton audit service instance
 audit_service = AuditService()

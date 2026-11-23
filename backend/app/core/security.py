@@ -23,6 +23,12 @@ class TokenPayload(BaseModel):
     iat: int
     type: str = "access"
 
+    @property
+    def organization_id(self) -> str:
+        """Alias for tenant_id providing backwards compatibility across services."""
+        return self.tenant_id
+
+
 
 def hash_password(password: str) -> str:
     """Generate a secure cryptographic salt and hash using bcrypt."""
