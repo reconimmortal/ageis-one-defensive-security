@@ -132,6 +132,7 @@ async def register_endpoint(
     Requires valid Bearer authentication. Any authenticated user can register
     a sensor (sensors authenticate using platform credentials).
     """
+    tenant_id = getattr(current_user, "tenant_id", "default-tenant")
     created, msg, record = endpoint_service.register_endpoint(
         device_id=payload.device_id,
         hostname=payload.hostname,
@@ -139,6 +140,7 @@ async def register_endpoint(
         platform_version=payload.platform_version,
         sensor_version=payload.sensor_version,
         registered_at=payload.registered_at,
+        tenant_id=tenant_id,
         actor_email=current_user.email,
     )
     return EndpointRegistrationResponse(
@@ -171,6 +173,7 @@ async def ingest_fim_events(
             accepted=0, rejected=0, message="No events in batch."
         )
 
+    tenant_id = getattr(current_user, "tenant_id", "default-tenant")
     # Group events by device_id for processing
     device_id = payload.events[0].device_id
     raw_events = [e.model_dump() for e in payload.events]
@@ -178,6 +181,7 @@ async def ingest_fim_events(
     accepted, rejected = endpoint_service.store_fim_events(
         device_id=device_id,
         events=raw_events,
+        tenant_id=tenant_id,
         actor_email=current_user.email,
     )
 
@@ -199,11 +203,12 @@ async def sensor_health(
     current_user: TokenPayload = Depends(get_current_user),
 ) -> Dict[str, str]:
     """Accept a health report from an endpoint sensor."""
-    endpoint = endpoint_service.get_endpoint(payload.device_id)
+    tenant_id = getattr(current_user, "tenant_id", "default-tenant")
+    endpoint = endpoint_service.get_endpoint(payload.device_id, tenant_id=tenant_id)
     if endpoint:
         endpoint.touch()
     logger.info(
-        f"Health report from {payload.device_id}: "
+        f"Health report from {payload.device_id} (tenant {tenant_id}): "
         f"uptime={payload.uptime_seconds}s, "
         f"queue_depth={payload.queue_depth}/{payload.queue_capacity}"
     )
@@ -220,11 +225,12 @@ async def list_endpoints(
         require_permission(PermissionCode.ASSETS_READ)
     ),
 ) -> Dict[str, Any]:
-    """List all registered endpoint sensors.
+    """List registered endpoint sensors for the caller's tenant.
 
     Requires assets:read permission.
     """
-    endpoints = endpoint_service.list_endpoints()
+    tenant_id = getattr(current_user, "tenant_id", "default-tenant")
+    endpoints = endpoint_service.list_endpoints(tenant_id=tenant_id)
     return {
         "total": len(endpoints),
         "endpoints": [EndpointSummary(**e.to_dict()).model_dump() for e in endpoints],
@@ -242,8 +248,9 @@ async def get_endpoint(
         require_permission(PermissionCode.ASSETS_READ)
     ),
 ) -> Dict[str, Any]:
-    """Get details for a specific endpoint."""
-    endpoint = endpoint_service.get_endpoint(device_id)
+    """Get details for a specific endpoint within the caller's tenant."""
+    tenant_id = getattr(current_user, "tenant_id", "default-tenant")
+    endpoint = endpoint_service.get_endpoint(device_id, tenant_id=tenant_id)
     if not endpoint:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -267,18 +274,20 @@ async def query_fim_events(
         require_permission(PermissionCode.ALERTS_READ)
     ),
 ) -> Dict[str, Any]:
-    """Query FIM security events across all endpoints or for a specific device.
+    """Query FIM security events within the caller's tenant.
 
     Requires alerts:read permission.
     """
+    tenant_id = getattr(current_user, "tenant_id", "default-tenant")
     events = endpoint_service.get_fim_events(
         device_id=device_id,
         event_type=event_type,
         severity=severity,
+        tenant_id=tenant_id,
         limit=limit,
         offset=offset,
     )
-    total = endpoint_service.get_event_count(device_id=device_id)
+    total = endpoint_service.get_event_count(device_id=device_id, tenant_id=tenant_id)
 
     return {
         "total": total,

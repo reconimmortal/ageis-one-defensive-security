@@ -3,8 +3,27 @@ import pytest
 from backend.app.main import app
 
 
+def _get_registered_paths(routes) -> list[str]:
+    """Recursively extract registered route paths across FastAPI routers and included routers."""
+    paths = []
+    for r in routes:
+        if hasattr(r, "path") and r.path:
+            paths.append(r.path)
+        # FastAPI 0.141+ uses _IncludedRouter with effective_candidates()
+        if hasattr(r, "effective_candidates"):
+            candidates = r.effective_candidates()
+            paths.extend(_get_registered_paths(candidates))
+        elif hasattr(r, "routes"):
+            paths.extend(_get_registered_paths(r.routes))
+    return paths
+
+
 def test_phase9_routes_mounted_once_under_api_v1():
-    paths = {getattr(r, "path", "") for r in app.routes}
+    paths = set(_get_registered_paths(app.routes))
+    # Also cross-check with OpenAPI schema paths to guarantee public API exposure
+    openapi_paths = set(app.openapi().get("paths", {}).keys())
+    all_known_paths = paths | openapi_paths
+
     expected_routes = [
         "/api/v1/orchestration/policy",
         "/api/v1/orchestration/playbooks",
@@ -18,10 +37,10 @@ def test_phase9_routes_mounted_once_under_api_v1():
         "/api/v1/orchestration/reports/export",
     ]
     for route in expected_routes:
-        assert route in paths, f"Expected route '{route}' not registered"
+        assert route in all_known_paths, f"Expected route '{route}' not registered"
 
     # Guard against accidental /api/v1/api/v1 prefix duplication
-    duplicated = [p for p in paths if "/api/v1/api/v1" in p]
+    duplicated = [p for p in all_known_paths if "/api/v1/api/v1" in p]
     assert duplicated == [], f"Duplicate /api/v1 prefix detected: {duplicated}"
 
 

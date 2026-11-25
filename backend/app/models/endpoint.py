@@ -20,12 +20,14 @@ class EndpointRecord:
         platform_version: str,
         sensor_version: str,
         registered_at: str,
+        tenant_id: str = "default-tenant",
         last_seen_at: Optional[str] = None,
         status: str = "active",
         registered_by: str = "sensor",
     ):
         self.id: str = str(uuid.uuid4())
         self.device_id = device_id
+        self.tenant_id = tenant_id
         self.hostname = hostname
         self.platform_name = platform_name
         self.platform_version = platform_version
@@ -43,6 +45,7 @@ class EndpointRecord:
         return {
             "id": self.id,
             "device_id": self.device_id,
+            "tenant_id": self.tenant_id,
             "hostname": self.hostname,
             "platform_name": self.platform_name,
             "platform_version": self.platform_version,
@@ -66,6 +69,7 @@ class FIMEventRecord:
         timestamp: str,
         device_id: str,
         hostname: str,
+        tenant_id: str = "default-tenant",
         path: Optional[str] = None,
         old_path: Optional[str] = None,
         sha256_before: Optional[str] = None,
@@ -83,6 +87,7 @@ class FIMEventRecord:
         self.timestamp = timestamp
         self.device_id = device_id
         self.hostname = hostname
+        self.tenant_id = tenant_id
         self.path = path
         self.old_path = old_path
         self.sha256_before = sha256_before
@@ -102,6 +107,7 @@ class FIMEventRecord:
             "timestamp": self.timestamp,
             "device_id": self.device_id,
             "hostname": self.hostname,
+            "tenant_id": self.tenant_id,
             "path": self.path,
             "old_path": self.old_path,
             "sha256_before": self.sha256_before,
@@ -114,7 +120,7 @@ class FIMEventRecord:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "FIMEventRecord":
+    def from_dict(cls, data: Dict[str, Any], tenant_id: str = "default-tenant") -> "FIMEventRecord":
         return cls(
             event_id=data.get("event_id", str(uuid.uuid4())),
             schema_version=data.get("schema_version", "1.0"),
@@ -123,6 +129,7 @@ class FIMEventRecord:
             timestamp=data["timestamp"],
             device_id=data["device_id"],
             hostname=data["hostname"],
+            tenant_id=data.get("tenant_id", tenant_id),
             path=data.get("path"),
             old_path=data.get("old_path"),
             sha256_before=data.get("sha256_before"),

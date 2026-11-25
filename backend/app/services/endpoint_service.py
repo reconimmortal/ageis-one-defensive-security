@@ -28,10 +28,10 @@ class EndpointService:
     """
 
     def __init__(self):
-        # device_id -> EndpointRecord
-        self._endpoints: Dict[str, EndpointRecord] = {}
-        # device_id -> List[FIMEventRecord] (bounded)
-        self._fim_events: Dict[str, List[FIMEventRecord]] = {}
+        # (tenant_id, device_id) -> EndpointRecord
+        self._endpoints: Dict[Tuple[str, str], EndpointRecord] = {}
+        # (tenant_id, device_id) -> List[FIMEventRecord] (bounded)
+        self._fim_events: Dict[Tuple[str, str], List[FIMEventRecord]] = {}
 
     def register_endpoint(
         self,
@@ -41,6 +41,7 @@ class EndpointService:
         platform_version: str,
         sensor_version: str,
         registered_at: str,
+        tenant_id: str = "default-tenant",
         actor_email: str = "sensor",
     ) -> Tuple[bool, str, Optional[EndpointRecord]]:
         """Register or update an endpoint in the inventory.
@@ -48,14 +49,15 @@ class EndpointService:
         Returns (created, message, record).
         created=False means the endpoint already existed (update).
         """
-        if len(self._endpoints) >= MAX_ENDPOINTS and device_id not in self._endpoints:
+        key = (tenant_id, device_id)
+        if len(self._endpoints) >= MAX_ENDPOINTS and key not in self._endpoints:
             return False, "Endpoint inventory capacity exceeded.", None
 
-        existing = self._endpoints.get(device_id)
+        existing = self._endpoints.get(key)
         if existing:
             existing.touch()
             existing.sensor_version = sensor_version
-            logger.info(f"Endpoint updated: {device_id} ({hostname})")
+            logger.info(f"Endpoint updated: {device_id} ({hostname}) for tenant {tenant_id}")
             return False, "Endpoint updated.", existing
 
         record = EndpointRecord(
@@ -65,54 +67,60 @@ class EndpointService:
             platform_version=platform_version,
             sensor_version=sensor_version,
             registered_at=registered_at,
+            tenant_id=tenant_id,
             registered_by=actor_email,
         )
-        self._endpoints[device_id] = record
-        self._fim_events[device_id] = []
+        self._endpoints[key] = record
+        self._fim_events[key] = []
 
         audit_service.record_event(
-            organization_id="system",
+            organization_id=tenant_id,
             actor_email=actor_email,
             action="ENDPOINT_REGISTERED",
             entity_type="ENDPOINT",
             entity_id=device_id,
             outcome="SUCCESS",
-            context={"hostname": hostname, "platform": platform_name},
+            context={"hostname": hostname, "platform": platform_name, "tenant_id": tenant_id},
         )
-        logger.info(f"Endpoint registered: {device_id} ({hostname})")
+        logger.info(f"Endpoint registered: {device_id} ({hostname}) for tenant {tenant_id}")
         return True, "Endpoint registered successfully.", record
 
-    def get_endpoint(self, device_id: str) -> Optional[EndpointRecord]:
-        return self._endpoints.get(device_id)
+    def get_endpoint(self, device_id: str, tenant_id: str = "default-tenant") -> Optional[EndpointRecord]:
+        return self._endpoints.get((tenant_id, device_id))
 
-    def list_endpoints(self) -> List[EndpointRecord]:
+    def list_endpoints(self, tenant_id: Optional[str] = None) -> List[EndpointRecord]:
+        if tenant_id:
+            return [e for (t, d), e in self._endpoints.items() if t == tenant_id]
         return list(self._endpoints.values())
 
     def store_fim_events(
         self,
         device_id: str,
         events: List[Dict],
+        tenant_id: str = "default-tenant",
         actor_email: str = "sensor",
     ) -> Tuple[int, int]:
         """Store FIM events for a device. Returns (accepted, rejected)."""
-        endpoint = self._endpoints.get(device_id)
+        key = (tenant_id, device_id)
+        endpoint = self._endpoints.get(key)
         if endpoint is None:
-            logger.warning(f"Received events from unknown device: {device_id}")
+            logger.warning(f"Received events from unknown device: {device_id} in tenant {tenant_id}")
             # Auto-register minimal endpoint record for unknown devices
-            self._endpoints[device_id] = EndpointRecord(
+            self._endpoints[key] = EndpointRecord(
                 device_id=device_id,
                 hostname=events[0].get("hostname", "unknown") if events else "unknown",
                 platform_name="Unknown",
                 platform_version="Unknown",
                 sensor_version="Unknown",
                 registered_at=datetime.now(timezone.utc).isoformat(),
+                tenant_id=tenant_id,
             )
-            self._fim_events[device_id] = []
+            self._fim_events[key] = []
 
-        endpoint = self._endpoints[device_id]
+        endpoint = self._endpoints[key]
         endpoint.touch()
 
-        event_list = self._fim_events.setdefault(device_id, [])
+        event_list = self._fim_events.setdefault(key, [])
         accepted = 0
         rejected = 0
 
@@ -141,7 +149,7 @@ class EndpointService:
                 continue
 
             try:
-                record = FIMEventRecord.from_dict(raw_event)
+                record = FIMEventRecord.from_dict(raw_event, tenant_id=tenant_id)
             except (KeyError, TypeError) as exc:
                 logger.warning(f"Malformed FIM event rejected: {exc}")
                 rejected += 1
@@ -158,7 +166,7 @@ class EndpointService:
             # Audit high-severity events
             if record.severity in ("HIGH", "CRITICAL"):
                 audit_service.record_event(
-                    organization_id="system",
+                    organization_id=tenant_id,
                     actor_email=actor_email,
                     action=f"FIM_{record.event_type}",
                     entity_type="FILE",
@@ -166,6 +174,7 @@ class EndpointService:
                     outcome="DETECTED",
                     context={
                         "device_id": device_id,
+                        "tenant_id": tenant_id,
                         "hostname": record.hostname,
                         "severity": record.severity,
                         "sha256_after": record.sha256_after,
@@ -174,7 +183,7 @@ class EndpointService:
                 )
 
         logger.info(
-            f"FIM events stored for {device_id}: accepted={accepted}, rejected={rejected}"
+            f"FIM events stored for {device_id} (tenant {tenant_id}): accepted={accepted}, rejected={rejected}"
         )
         return accepted, rejected
 
@@ -183,16 +192,24 @@ class EndpointService:
         device_id: Optional[str] = None,
         event_type: Optional[str] = None,
         severity: Optional[str] = None,
+        tenant_id: Optional[str] = None,
         limit: int = 100,
         offset: int = 0,
     ) -> List[FIMEventRecord]:
         """Query FIM events with optional filtering."""
         if device_id:
-            all_events = list(self._fim_events.get(device_id, []))
+            if tenant_id:
+                all_events = list(self._fim_events.get((tenant_id, device_id), []))
+            else:
+                all_events = []
+                for (t, d), evlist in self._fim_events.items():
+                    if d == device_id:
+                        all_events.extend(evlist)
         else:
             all_events = []
-            for evlist in self._fim_events.values():
-                all_events.extend(evlist)
+            for (t, d), evlist in self._fim_events.items():
+                if tenant_id is None or t == tenant_id:
+                    all_events.extend(evlist)
 
         # Sort by timestamp descending (newest first)
         all_events.sort(key=lambda e: e.timestamp, reverse=True)
@@ -205,9 +222,13 @@ class EndpointService:
 
         return all_events[offset: offset + limit]
 
-    def get_event_count(self, device_id: Optional[str] = None) -> int:
+    def get_event_count(self, device_id: Optional[str] = None, tenant_id: Optional[str] = None) -> int:
         if device_id:
-            return len(self._fim_events.get(device_id, []))
+            if tenant_id:
+                return len(self._fim_events.get((tenant_id, device_id), []))
+            return sum(len(evlist) for (t, d), evlist in self._fim_events.items() if d == device_id)
+        if tenant_id:
+            return sum(len(evlist) for (t, d), evlist in self._fim_events.items() if t == tenant_id)
         return sum(len(v) for v in self._fim_events.values())
 
 

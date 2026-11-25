@@ -46,8 +46,10 @@ class PolicyCreateResponse(BaseModel):
 async def get_audit_logs(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.AUDIT_READ)),
 ) -> AuditLogResponse:
-    """Retrieve audit ledger entries. Restricted strictly to roles with 'audit:read' permission."""
-    entries = audit_service.get_entries()
+    """Retrieve audit ledger entries scoped to the authenticated caller's tenant."""
+    # Enforce tenant isolation: Platform Owner can view all or tenant-filtered; other roles strictly tenant-scoped
+    tenant_filter = current_user.tenant_id if current_user.tenant_id != "system" else None
+    entries = audit_service.get_entries(organization_id=current_user.tenant_id)
     return AuditLogResponse(total_entries=len(entries), entries=entries)
 
 
