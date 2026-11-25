@@ -6,7 +6,7 @@ Provides tenant-isolated REST endpoints for:
 - Deception interaction event ingestion with 64KB bounded sanitization
 - RULE-015 SIEM investigation feed and dashboard overview
 """
-from typing import List, Optional
+from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from backend.app.core.rbac import PermissionCode, require_permission

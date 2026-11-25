@@ -118,6 +118,37 @@ class MigrationManager:
                 executed.append(clean_stmt[:50] + "...")
         return executed
 
+    async def apply_phase9_migration(self, engine: AsyncEngine) -> List[str]:
+        """Apply Phase 9 Orchestration & Playbooks forward migration."""
+        sql_content = self.get_migration_sql("0009_phase9_orchestration_up.sql")
+        statements = [stmt.strip() for stmt in sql_content.split(";") if stmt.strip()]
+
+        executed = []
+        async with engine.begin() as conn:
+            for stmt in statements:
+                clean_stmt = stmt
+                if "sqlite" in engine.url.drivername:
+                    clean_stmt = clean_stmt.replace("TIMESTAMP WITH TIME ZONE", "DATETIME")
+                    clean_stmt = clean_stmt.replace("CASCADE", "")
+                await conn.execute(text(clean_stmt))
+                executed.append(clean_stmt[:50] + "...")
+        return executed
+
+    async def rollback_phase9_migration(self, engine: AsyncEngine) -> List[str]:
+        """Rollback Phase 9 Orchestration & Playbooks tables cleanly (downgrade)."""
+        sql_content = self.get_migration_sql("0009_phase9_orchestration_down.sql")
+        statements = [stmt.strip() for stmt in sql_content.split(";") if stmt.strip()]
+
+        executed = []
+        async with engine.begin() as conn:
+            for stmt in statements:
+                clean_stmt = stmt
+                if "sqlite" in engine.url.drivername:
+                    clean_stmt = clean_stmt.replace("CASCADE", "")
+                await conn.execute(text(clean_stmt))
+                executed.append(clean_stmt[:50] + "...")
+        return executed
+
 
 
 migration_manager = MigrationManager()

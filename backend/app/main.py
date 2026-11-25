@@ -65,7 +65,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
     # Shutdown lifecycle
-    logger.info(f"Shutting down {settings.AEGIS_PLATFORM_NAME}. Disposing database connection pool...")
+    logger.info(f"Shutting down {settings.AEGIS_PLATFORM_NAME}. Draining orchestration executor and disposing database connection pool...")
+    from backend.app.services.controlled_executor import controlled_executor
+    await controlled_executor.shutdown_drain()
     await engine.dispose()
     logger.info("Graceful shutdown complete.")
 

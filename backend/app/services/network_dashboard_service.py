@@ -292,6 +292,10 @@ class NetworkDashboardService:
     # Threat Monitoring Aggregation
     # ==========================================================================
 
+    def get_authentic_alerts(self, tenant_id: str) -> List[NetworkRuleDetection]:
+        """Return only authentic recorded network alerts for the tenant (excludes UI fallback mocks)."""
+        return list(self._alerts_by_tenant.get(tenant_id, []))
+
     def get_threat_monitoring(
         self, tenant_id: str, limit: int = 50, severity: Optional[str] = None
     ) -> NetworkThreatMonitoringResponse:

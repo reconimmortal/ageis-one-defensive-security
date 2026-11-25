@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import SiemDashboard from './components/SiemDashboard';
 import NetworkDashboard from './components/network/NetworkDashboard';
+import OrchestrationDashboard from './components/orchestration/OrchestrationDashboard';
 
 interface HealthData {
   platform: string;
@@ -11,7 +12,7 @@ interface HealthData {
 }
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<'network' | 'siem' | 'core'>('network');
+  const [activeModule, setActiveModule] = useState<'network' | 'siem' | 'orchestration' | 'core'>('network');
   const [health, setHealth] = useState<HealthData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export default function App() {
           </div>
           <span className="font-semibold text-lg tracking-wider text-slate-100">AEGIS ONE</span>
           <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-mono">
-            Phase 8.6 • Network NDR & Reporting
+            Phase 9 • Automated Orchestration & Playbooks
           </span>
         </div>
 
@@ -67,6 +68,16 @@ export default function App() {
             }`}
           >
             SIEM & Threat Engine
+          </button>
+          <button
+            onClick={() => setActiveModule('orchestration')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              activeModule === 'orchestration'
+                ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Automation & Playbooks
           </button>
           <button
             onClick={() => setActiveModule('core')}
@@ -112,6 +123,18 @@ export default function App() {
               </p>
             </div>
             <SiemDashboard />
+          </div>
+        ) : activeModule === 'orchestration' ? (
+          <div>
+            <div className="mb-6">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-100">
+                Automated Orchestration & Playbooks
+              </h1>
+              <p className="text-sm text-slate-400 mt-1">
+                Dry-run-first defensive playbooks, human approval gates, allowlisted action execution, and signed evidence dossiers.
+              </p>
+            </div>
+            <OrchestrationDashboard />
           </div>
         ) : (
           <div className="space-y-6">

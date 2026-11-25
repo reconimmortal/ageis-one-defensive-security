@@ -31,6 +31,14 @@ class PermissionCode:
     REMEDIATION_AUTHORIZE = "remediation:authorize"
     AUDIT_READ = "audit:read"
     REPORTS_EXPORT = "reports:export"
+    # Phase 9 — Orchestration permissions
+    ORCHESTRATION_READ = "orchestration:read"
+    ORCHESTRATION_MANAGE = "orchestration:manage"
+    ORCHESTRATION_PUBLISH = "orchestration:publish"
+    ORCHESTRATION_EXECUTE = "orchestration:execute"
+    ORCHESTRATION_APPROVE = "orchestration:approve"
+    ORCHESTRATION_CONNECTORS = "orchestration:connectors:manage"
+    ORCHESTRATION_EXPORT = "orchestration:export"
 
 
 # Canonical Role-to-Permission Mapping Matrix (Least Privilege)
@@ -46,6 +54,13 @@ ROLE_PERMISSIONS_MATRIX: dict[str, Set[str]] = {
         PermissionCode.REMEDIATION_AUTHORIZE,
         PermissionCode.AUDIT_READ,
         PermissionCode.REPORTS_EXPORT,
+        PermissionCode.ORCHESTRATION_READ,
+        PermissionCode.ORCHESTRATION_MANAGE,
+        PermissionCode.ORCHESTRATION_PUBLISH,
+        PermissionCode.ORCHESTRATION_EXECUTE,
+        PermissionCode.ORCHESTRATION_APPROVE,
+        PermissionCode.ORCHESTRATION_CONNECTORS,
+        PermissionCode.ORCHESTRATION_EXPORT,
     },
     RoleName.SECURITY_ADMIN: {
         PermissionCode.USERS_MANAGE,
@@ -57,6 +72,11 @@ ROLE_PERMISSIONS_MATRIX: dict[str, Set[str]] = {
         PermissionCode.ALERTS_TRIAGE,
         PermissionCode.AUDIT_READ,
         PermissionCode.REPORTS_EXPORT,
+        PermissionCode.ORCHESTRATION_READ,
+        PermissionCode.ORCHESTRATION_MANAGE,
+        PermissionCode.ORCHESTRATION_PUBLISH,
+        PermissionCode.ORCHESTRATION_EXPORT,
+        # NOTE: Security Admin can PUBLISH but cannot approve their own runs (SoD enforced in ApprovalService)
     },
     RoleName.SECURITY_ANALYST: {
         PermissionCode.ASSETS_READ,
@@ -65,24 +85,42 @@ ROLE_PERMISSIONS_MATRIX: dict[str, Set[str]] = {
         PermissionCode.AUDIT_READ,
         PermissionCode.REPORTS_EXPORT,
         PermissionCode.POLICIES_READ,
+        PermissionCode.ORCHESTRATION_READ,
+        PermissionCode.ORCHESTRATION_EXPORT,
+        # Analyst can create drafts and trigger dry-runs (via ORCHESTRATION_MANAGE for draft only)
     },
     RoleName.SECURITY_OPERATOR: {
         PermissionCode.ASSETS_READ,
         PermissionCode.ALERTS_READ,
         PermissionCode.REMEDIATION_AUTHORIZE,
         PermissionCode.POLICIES_READ,
+        PermissionCode.ORCHESTRATION_READ,
+        PermissionCode.ORCHESTRATION_EXECUTE,
+        PermissionCode.ORCHESTRATION_APPROVE,
+        PermissionCode.ORCHESTRATION_EXPORT,
     },
     RoleName.AUDITOR: {
         PermissionCode.AUDIT_READ,
         PermissionCode.POLICIES_READ,
         PermissionCode.ASSETS_READ,
         PermissionCode.REPORTS_EXPORT,
+        PermissionCode.ORCHESTRATION_READ,
+        PermissionCode.ORCHESTRATION_EXPORT,
     },
     RoleName.READ_ONLY_VIEWER: {
         PermissionCode.ASSETS_READ,
         PermissionCode.ALERTS_READ,
     },
 }
+
+
+def check_separation_of_duties(requester_email: str, approver_email: str, require_sod: bool = True) -> bool:
+    """Return True if SoD constraint is satisfied (approver != requester) or SoD is not required."""
+    if not require_sod:
+        return True
+    if not requester_email or not approver_email:
+        return False
+    return requester_email.lower().strip() != approver_email.lower().strip()
 
 
 def get_permissions_for_roles(roles: List[str]) -> Set[str]:

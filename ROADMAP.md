@@ -20,7 +20,7 @@
 | **6** | **Testing & Security Validation** | Full automated unit/integration suites, SAST/SCA, chaos recovery. | PLANNED |
 | **7** | **External Defensive Integrations** | Adapters for Suricata, Wazuh, ClamAV, YARA, MISP, OpenCTI. | PLANNED |
 | **8** | **Monitoring, Reliability & Recovery** | Prometheus, OpenTelemetry, service watchdogs, RTO/RPO runbooks. | PLANNED |
-| **9** | **Additional Security Domains** | Sequential rollout of Domains B through L (Network, Identity, Cloud, AI).| PLANNED |
+| **9** | **Additional Security Domains & Orchestration** | Phase 9 Automated Orchestration & Playbooks (SOAR Core). | **COMPLETED** |
 | **10**| **Enterprise Readiness & Deployment**| Multi-tenancy RLS, internationalization, compliance audits. | PLANNED |
 
 ---

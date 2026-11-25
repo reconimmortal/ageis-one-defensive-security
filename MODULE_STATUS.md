@@ -15,7 +15,7 @@
 | **DOM-E** | Cloud & Infrastructure Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
 | **DOM-F** | Data Security & Privacy | Yes | No | No | No | No | `PLANNED` | Phase 9 |
 | **DOM-G** | Email, Browser & Human Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-H** | Security Operations & Intelligence (SIEM/SOAR)| Yes | No | No | No | No | `PLANNED` | Phase 7-9 |
+| **DOM-H** | Security Operations & Intelligence (SIEM/SOAR)| Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 7 & 9 (Completed)** |
 | **DOM-I** | AI Security (*AI for Cyber* & *Cyber for AI*) | Yes | No | No | No | No | `PLANNED` | Phase 9 |
 | **DOM-J** | IoT / OT / ICS Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
 | **DOM-K** | Zero Trust Architecture | Yes | No | No | No | No | `PLANNED` | Phase 9 |

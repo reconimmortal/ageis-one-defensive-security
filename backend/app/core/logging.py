@@ -19,7 +19,10 @@ REDACTION_PATTERNS = [
 
 SENSITIVE_FIELD_NAMES = {
     "password", "secret", "token", "access_token", "refresh_token",
-    "api_key", "authorization", "private_key", "credential", "mfa_secret"
+    "api_key", "authorization", "private_key", "credential", "mfa_secret",
+    # Phase 9 orchestration / connector secrets
+    "client_secret", "webhook_secret", "signing_key", "encrypted_secret",
+    "secret_ciphertext", "api_key_hash", "connector_secret",
 }
 
 

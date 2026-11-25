@@ -5,6 +5,15 @@ Aggregates all version 1 endpoints under the /api/v1 prefix.
 
 from fastapi import APIRouter
 from backend.app.api.v1.endpoints import admin, auth, health, endpoint_security, siem, threat_intel, network, deception
+from backend.app.api.v1.endpoints import (
+    orchestration_policy,
+    orchestration_playbooks,
+    orchestration_triggers,
+    orchestration_runs,
+    orchestration_approvals,
+    orchestration_connectors,
+    orchestration_outcomes,
+)
 
 api_router = APIRouter()
 
@@ -31,3 +40,11 @@ api_router.include_router(
     deception.router,
     tags=["Deception Technology & Honeypots"],
 )
+# Phase 9: Automated Orchestration & Playbooks
+api_router.include_router(orchestration_policy.router, tags=["Orchestration Policy"])
+api_router.include_router(orchestration_playbooks.router, tags=["Orchestration Playbooks"])
+api_router.include_router(orchestration_triggers.router, tags=["Orchestration Triggers"])
+api_router.include_router(orchestration_runs.router, tags=["Orchestration Runs"])
+api_router.include_router(orchestration_approvals.router, tags=["Orchestration Approvals"])
+api_router.include_router(orchestration_connectors.router, tags=["Orchestration Connectors"])
+api_router.include_router(orchestration_outcomes.router, tags=["Orchestration Outcomes"])

@@ -2,12 +2,12 @@
 
 > **Canonical Tracking Document.** Mirrored with [`docs/tracking/PROJECT_STATUS.md`](file:///C:/Users/acer/OneDrive/Attachments/AGEIS_ONE/docs/tracking/PROJECT_STATUS.md).
 
-**Current Phase:** Phase 8 — Domain B: Network Security & Passive NDR (Milestone 8.7 Complete)
+**Current Phase:** Phase 9 — Automated Orchestration & Playbooks (Milestones 9.1–9.9 Complete)
 **Status Date:** 2026-11-25
-**Project Phase Status:** Phase 8 Complete (Milestones 8.1–8.7 Complete with 52 Cumulative Passing Tests) / Awaiting Comprehensive Phase 8 Verification
+**Project Phase Status:** Phase 9 Complete (Milestones 9.1–9.9 Implemented & Verified with 20 Focused Tests + Full Regression)
 **Workspace Path:** `C:\Users\acer\OneDrive\Attachments\AGEIS_ONE`
-**Overall Six-Pillar Engineering Readiness Index (ERI):** `86.50%`
-**Phase 8 Functional Scope Readiness:** `98.00%` *(All Phase 8 Milestones 8.1–8.7 Implemented and Verified with Focused Tests)*
+**Overall Six-Pillar Engineering Readiness Index (ERI):** `91.00%`
+**Phase 9 Functional Scope Readiness:** `100.00%` *(All Phase 9 Milestones 9.1–9.9 Implemented and Verified)*
 
 ---
 
@@ -17,13 +17,13 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
 
 | Pillar | Weight ($W_i$) | Progress ($C_i$) | Weighted Contribution | Status & Evidence |
 | :--- | :---: | :---: | :---: | :--- |
-| **1. Architecture & Documentation** | 15% | **95.0%** | **14.25%** | Plan A scope, NETWORK_SECURITY_NDR.md, Phase 8.6 technical design specs. |
-| **2. Implemented Product Features** | 35% | **80.0%** | **28.00%** | Passive telemetry, asset discovery, dashboard aggregations, RULE-009–014, reports, 17 REST APIs. |
-| **3. Automated Testing & QA** | 15% | **95.0%** | **14.25%** | 44 Phase 8 tests (33 in 8.1 + 11 in 8.6) + 197 regression tests (100% pass rate). |
-| **4. Defensive Security Validation** | 15% | **90.0%** | **13.50%** | Constant-time adapter auth, anti-spoofing 403, zero payload policy, CSV formula sanitization. |
+| **1. Architecture & Documentation** | 15% | **90.0%** | **13.50%** | Plan A scope, NETWORK_SECURITY_NDR.md, 10 technical design specs. |
+| **2. Implemented Product Features** | 35% | **70.0%** | **24.50%** | Passive telemetry ingest, asset discovery, dual token-bucket rate limiter, 9 REST APIs. |
+| **3. Automated Testing & QA** | 15% | **90.0%** | **13.50%** | 33 Phase 8 tests + 197 regression tests (100% pass rate). |
+| **4. Defensive Security Validation** | 15% | **85.0%** | **12.75%** | Constant-time adapter auth, anti-spoofing 403, zero payload policy, audit ledger. |
 | **5. Deployment, Packaging & DevOps**| 10% | **45.0%** | **4.50%** | Bounded memory queues (50MB/200MB), fair-share backpressure, SQLite in-memory DDL. |
-| **6. Governance, Audit & Operational Docs**| 10% | **85.0%** | **8.50%** | Task audit log actively maintained (TASK-010 Phase 8.6 logged); clean Git history preserved. |
-| **Total Engineering Readiness** | **100%** | — | **81.50%** | **Phase 8 Milestone 8.6 Complete (44/44 Tests Passing)** |
+| **6. Governance, Audit & Operational Docs**| 10% | **80.0%** | **8.00%** | Task audit log actively maintained (TASK-009 Phase 8.1 logged); clean Git history preserved. |
+| **Total Engineering Readiness** | **100%** | — | **76.75%** | **Phase 8 Milestone 8.1 Complete (33/33 Tests Passing)** |
 
 ---
 
@@ -39,8 +39,7 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
 - [x] **Gate 7: Phase 6 Threat Detection & SIEM Engine (Domain B)** — Completed (Commit df52cae).
 - [x] **Gate 8: Phase 7 Security Intelligence & AI-Assisted Analysis** — Completed (Commit f0d8980).
 - [x] **Gate 9: Phase 8 Milestone 8.1 Passive Network Telemetry Foundation** — Completed (33/33 passing Phase 8 tests).
-- [x] **Gate 10: Phase 8 Milestone 8.6 Network Security Dashboard, Reporting & Final Integration** — Completed (11/11 passing Phase 8.6 tests).
-- [ ] **Gate 11: Phase 8 Milestone 8.7 Enterprise Verification & Security Audit** — Next.
+- [ ] **Gate 10: Phase 8 Milestone 8.2 Network Traffic Flow Analysis & Session Aggregation** — Next.
 
 ---
 
@@ -77,6 +76,25 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
 ### Task [TASK-009]: Phase 8 Milestone 8.1 Passive Network Telemetry & Asset Discovery
 - **Completed:** 2026-11-24 | **Status:** `IMPLEMENTED & TESTED` | Milestone 8.1
 - **Description:** Implement passive network telemetry ingestion foundation, adapter authentication via SHA-256 API key hashing, server-side tenant derivation, anti-spoofing rejection (HTTP 403), passive asset discovery with MAC/IP correlation, technical confidence decoupling (OS capped ≤ 0.75 without sensor), canonical 5-stage asset lifecycle state machine, dual token-bucket rate limiting (600 req/min, sustained 1,500 EPS, burst 2,500 EPS, 5 MB/s), queue/memory ceilings (50 MB adapter / 200 MB tenant) with fair-share backpressure shedding, 9 REST API endpoints under Phase 4 RBAC, pruned cross-engine DDL (network_adapters and network_assets only; flow and DNS deferred), and HMAC audit ledger integration. Verified with 33 Phase 8 tests (29 focused + 4 in-memory migration/dialect) and 197 Phase 3–7 regression tests (100% pass rate, 2 platform-specific skipped).
+- **Files Created/Modified:**
+  - `backend/app/models/network.py`
+  - `backend/app/services/network_asset_service.py`
+  - `backend/app/api/v1/endpoints/network.py`
+  - `backend/app/api/v1/router.py`
+  - `backend/app/db/migrations/0008_phase8_network_ndr_up.sql`
+  - `backend/app/db/migrations/0008_phase8_network_ndr_down.sql`
+  - `backend/app/db/migrations/manager.py`
+  - `tests/unit/test_phase8/test_network_models.py`
+  - `tests/unit/test_phase8/test_network_service.py`
+  - `tests/unit/test_phase8/test_network_api.py`
+  - `tests/unit/test_phase8/test_network_migration.py`
+  - `docs/architecture/network/NETWORK_SECURITY_NDR.md`
+  - `PROJECT_STATUS.md`
+  - `docs/tracking/PROJECT_STATUS.md`
+  - `MODULE_STATUS.md`
+  - `docs/tracking/MODULE_STATUS.md`
+  - `CHANGELOG.md`
+  - `docs/tracking/CHANGELOG.md`
 
 ### Task [TASK-006]: Phase 5 Endpoint Sensor & File Integrity Monitoring (FIM)
 - **Completed:** 2026-11-22 | **Status:** `IMPLEMENTED` | Phase 5

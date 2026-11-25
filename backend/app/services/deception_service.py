@@ -165,6 +165,26 @@ class DeceptionService:
         """Fetch a specific honeytoken with tenant isolation."""
         return self._honeytokens.get(tenant_id, {}).get(honeytoken_id)
 
+    def revoke_honeytoken(
+        self, tenant_id: str, honeytoken_id: str, actor_email: str
+    ) -> Tuple[bool, str, Optional[HoneytokenRecord]]:
+        """Revoke an active or triggered honeytoken within the tenant boundary."""
+        token = self._honeytokens.get(tenant_id, {}).get(honeytoken_id)
+        if not token:
+            return False, f"Honeytoken '{honeytoken_id}' not found in tenant.", None
+
+        token.status = HoneytokenStatus.REVOKED
+        audit_service.record_event(
+            organization_id=tenant_id,
+            actor_email=actor_email,
+            action="DECEPTION_HONEYTOKEN_REVOKED",
+            entity_type="HONEYTOKEN",
+            entity_id=honeytoken_id,
+            outcome="SUCCESS",
+            context={"token_type": token.token_type.value, "status": token.status.value},
+        )
+        return True, "Honeytoken revoked.", token
+
     # --- Deception Interaction Event Ingestion & Correlation ---
 
     def ingest_interaction(self, tenant_id: str, event: DeceptionInteractionEvent, user_id: str = "deception_collector") -> DeceptionInteractionRecord:

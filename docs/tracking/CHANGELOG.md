@@ -22,6 +22,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [0.1.0-alpha.9] - 2026-11-25
+
+### Added
+- Completed **Phase 9: Automated Orchestration & Playbooks (Milestones 9.1–9.9)**:
+  - **Persistence & Migration 0009:** Added SQLAlchemy 2.0 ORM models (`backend/app/db/models/orchestration_orm.py`) and forward/rollback SQL migrations (`0009_phase9_orchestration_up.sql` / `_down.sql`).
+  - **Policy & RBAC:** Added `TenantPolicyService` with `emergency_halt`, dry-run default, 7 granular `orchestration:*` RBAC permissions, and `check_separation_of_duties()`.
+  - **Playbooks & 7 Starter Templates:** Added `PlaybookValidator`, `PlaybookService` (signed JSON export/import, lifecycle state machine), and `TPL-001`–`TPL-007` locked system templates.
+  - **Trigger Intake & Condition Evaluator:** Added `TriggerIntakeService` (dedup, 1h replay window, bounded 1000-item queue, synthetic mock rejection) and `ConditionEvaluator` (whitelisted operators, AI advisory-only).
+  - **Dry-Run Simulator & Approval Gate:** Added `DryRunSimulator` (`is_simulated=True`, SHA-256 `plan_digest`) and `ApprovalService` (SoD enforcement, TTL, atomic single-use consumption).
+  - **Controlled Executor & Stub Connectors:** Added `ActionRegistry` (closed 8-action allowlist), `ControlledExecutor` (bounded concurrency, zero-retry `TIMED_OUT_UNKNOWN`, lifespan `shutdown_drain()`), `SSRFGuard`, and `ConnectorRegistry` (PBKDF2-HMAC secret wrapping, circuit breaker).
+  - **Outcomes & Frontend Console:** Added `OutcomeService` (signed dossiers, CSV formula neutralization) and React `OrchestrationDashboard` in `frontend/src/components/orchestration/`.
+
 ## [0.1.0-alpha.8] - 2026-11-25
 
 ### Added
