@@ -180,10 +180,19 @@ async def test_siem_detection_rules_and_toggle(async_client: AsyncClient, admin_
     res = await async_client.get("/api/v1/siem/rules", headers=headers)
     assert res.status_code == 200
     rules = res.json()["rules"]
-    assert len(rules) == 7
+    expected_rule_ids = {
+        "RULE-001",
+        "RULE-002",
+        "RULE-003",
+        "RULE-004",
+        "RULE-005",
+        "RULE-006",
+        "RULE-007",
+        "RULE-008",
+    }
     rule_ids = {r["rule_id"] for r in rules}
-    assert "RULE-001" in rule_ids
-    assert "RULE-007" in rule_ids
+    assert rule_ids == expected_rule_ids
+    assert len(rules) == 8
 
     # Toggle RULE-002 to False
     res_toggle = await async_client.patch(

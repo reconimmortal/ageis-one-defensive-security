@@ -4,7 +4,7 @@ Aggregates all version 1 endpoints under the /api/v1 prefix.
 """
 
 from fastapi import APIRouter
-from backend.app.api.v1.endpoints import admin, auth, health, endpoint_security, siem, threat_intel
+from backend.app.api.v1.endpoints import admin, auth, health, endpoint_security, siem, threat_intel, network, deception
 
 api_router = APIRouter()
 
@@ -19,4 +19,15 @@ api_router.include_router(
     threat_intel.router,
     prefix="/threat-intel",
     tags=["Threat Intelligence & Security Graph"],
+)
+# Phase 8: Network Security & Passive NDR endpoints
+api_router.include_router(
+    network.router,
+    prefix="/network",
+    tags=["Network Security & NDR"],
+)
+# Phase 8.7: Deception Technology & Honeypots
+api_router.include_router(
+    deception.router,
+    tags=["Deception Technology & Honeypots"],
 )

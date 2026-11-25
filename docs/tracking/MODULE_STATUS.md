@@ -9,7 +9,7 @@
 | Domain ID | Security Domain | Planned | Designed | Implemented | Tested | Validated | Status | Target Phase |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **DOM-A** | Endpoint & Device Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 5 (Completed)** |
-| **DOM-B** | Network & Infrastructure Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
+| **DOM-B** | Network & Infrastructure Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 8.6 (Completed)** |
 | **DOM-C** | Identity & Access Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 4 (Completed)** |
 | **DOM-D** | Application & Web Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
 | **DOM-E** | Cloud & Infrastructure Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
@@ -59,4 +59,23 @@
 [x] 10. Documentation Complete (API specs, IAM design, test evidence)
 [x] 11. Known Limitations Documented (In-memory IAM backing store pending DB migrations)
 [ ] 12. Release Approval Criteria Satisfied (Human sign-off pending)
+```
+
+---
+
+## 4. Mandatory 12-Point Module Completion Checklist for DOM-B (Network Security & NDR — Milestone 8.6)
+
+```text
+[x] 1. Requirements Documented (NETWORK_SECURITY_NDR.md, Phase 8.6 specifications, RFC 6585)
+[x] 2. Architecture Reviewed & Approved (Passive ingestion, confidence decoupling, dashboard/report engine)
+[x] 3. Threat Model Completed (Tenant-spoofing defense, key rotation, CSV injection defense, Stored XSS defense)
+[x] 4. Code Implementation Complete (network.py, network_dashboard_service.py, network_report_service.py, frontend suite)
+[x] 5. Unit Tests Passing (44/44 Phase 8 tests passing with 100% pass rate)
+[x] 6. Integration Tests Passing (test_network_dashboard_reporting: 11 passed, test_network_api: 10 passed)
+[x] 7. Security Tests Completed (Anti-spoofing 403, constant-time auth, zero payload policy, CSV formula defense)
+[x] 8. Performance Evaluated (Token-bucket 1,500 EPS, 2,500 burst, 50MB/200MB memory caps, sub-millisecond dashboard queries)
+[x] 9. Error Handling & Recovery Tested (401 invalid key, 403 spoof, 404 cross-tenant, RFC 7807)
+[x] 10. Documentation Complete (NETWORK_SECURITY_NDR.md, API specs, component hierarchy, report schema)
+[x] 11. Known Limitations Documented (In-memory telemetry buffer; flow rollups deferred to 8.2; live PostgreSQL tests skipped)
+[ ] 12. Release Approval Criteria Satisfied (Awaiting Phase 8.6 Final Sign-off)
 ```

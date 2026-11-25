@@ -10,7 +10,99 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Planned
-- Phase 6: Threat Detection & SIEM Engine (Domain B).
+- Phase 8 Milestone 8.2: Network Traffic Flow Analysis & Session Aggregation.
+- Phase 8 Milestone 8.3: Protocol Anomaly & Threat Detection (NDR Core).
+- Phase 8 Milestone 8.4: DNS Security, TLS Profiling & Response Orchestration.
+
+### Deferred Architectural Improvements
+- Persistent `schema_migrations` tracking table for version recording and idempotency verification.
+- Migration execution concurrency locking across distributed application workers.
+- Migration script SHA-256 checksum verification and tamper detection.
+- Lexical / AST-based SQL DDL statement parser replacing naive semicolon splitting.
+
+---
+
+## [0.1.0-alpha.8] - 2026-11-25
+
+### Added
+- Completed Phase 8 Milestone 8.7: Deception Technology Engine:
+  - Isolated Low-Interaction Decoy Management (`backend/app/models/deception.py`, `backend/app/services/deception_service.py`):
+    - Decoy asset registration supporting HTTP Lure, SSH Banner, SMB Share, Database Mock, and DNS Sinkhole.
+    - Mandatory egress-denial enforcement (`egress_deny: True`) preventing pivoting, reflection, or outbound network abuse.
+  - Purely Synthetic Honeytokens & Canary Credentials:
+    - Cryptographic HMAC-SHA256 canary signature generation (`CANARY-<hex>`) embedded into synthetic AWS keys, Postgres connection strings, Bearer tokens, and internal DNS hostnames.
+    - 100% synthetic data isolation containing zero production secrets or real customer data.
+  - High-Fidelity Threat Detection & SIEM Correlation:
+    - Ingestion endpoint `/api/v1/deception/events` normalizing interaction telemetry and triggering `RULE-015: Deception Decoy Interaction / Honeytoken Access`.
+    - Baseline confidence of 0.99 with `[OBSERVED FACT]` epistemic categorization (zero legitimate justification for decoy access).
+    - Resource bounded at 64 KB per payload with automated sanitization (`[TRUNCATED_AT_64KB]`) and 5,000-event FIFO tenant ring buffer.
+  - Cryptographic Evidence Integrity & Audit Ledger:
+    - HMAC-SHA256 audit seal computed across captured payloads and logged to the Phase 4 tamper-evident audit ledger.
+  - REST Endpoints & RBAC Enforcement (`backend/app/api/v1/endpoints/deception.py`):
+    - Mounted under `/api/v1/deception`: `/decoys`, `/honeytokens`, `/events`, `/overview`.
+    - Protected by least-privilege permissions: `assets:manage`, `assets:read`, `policies:manage`, `policies:read`, `alerts:read`.
+  - Focused Verification:
+    - 8 focused unit and integration tests (`tests/unit/test_phase8/test_deception_service.py`) passing in 0.14s with 100% pass rate.
+
+---
+
+## [0.1.0-alpha.7] - 2026-11-25
+
+### Added
+- Completed Phase 8 Milestone 8.6: Network Security Dashboard, Reporting & Final Integration:
+  - Enterprise Network Security Dashboard & NDR Console:
+    - Dedicated tabbed workspace: Overview, Threat Monitoring (RULE-009 through RULE-014), Forensic Asset Investigation with DNS correlation, and Pipeline Health.
+    - Pure-SVG accessible visualizations: 24h traffic time-series area chart and protocol distribution donut chart.
+    - Epistemic category badge framework strictly distinguishing `[OBSERVED FACT]`, `[INFERRED RELATION]`, and `[AI HYPOTHESIS]`.
+  - Backend Aggregation & Analytics Service (`backend/app/services/network_dashboard_service.py`):
+    - Multi-metric rollups: active assets, flow volume, in/out ratio, protocol byte distribution.
+    - Deterministic evaluation of network detection rules: RULE-009 (Protocol Anomaly), RULE-010 (Port Scan), RULE-011 (DNS Tunneling), RULE-012 (C2 Beaconing), RULE-013 (Lateral Movement), RULE-014 (Unauthorized Egress).
+    - Top suspicious source/destination ranking and DNS-to-IP forensic correlation.
+  - Cryptographic Reporting & Export Engine (`backend/app/services/network_report_service.py`):
+    - 10-section comprehensive security assessment generation with SHA-256 HMAC provenance signature.
+    - Formula injection defense neutralizing spreadsheet command execution in CSV exports (`=, +, -, @, \t, \r` prepended with `'`).
+    - Self-contained printable enterprise HTML/PDF export template with tenant watermark.
+  - REST API Endpoints (`backend/app/api/v1/endpoints/network.py`):
+    - Mounted under `/api/v1/network/`: `/dashboard/overview`, `/dashboard/threats`, `/dashboard/investigation/{id}`, `/dashboard/health`, `/reports/generate`, `/reports/{id}`, `/reports/{id}/export/csv`, `/reports/{id}/export/pdf`.
+    - Protected by Phase 4 RBAC and strict server-side tenant isolation.
+  - Modular Frontend Architecture (`frontend/src/components/network/`):
+    - `NetworkDashboard.tsx`, `NetworkOverviewTab.tsx`, `NetworkThreatsTab.tsx`, `NetworkInvestigationTab.tsx`, `NetworkHealthTab.tsx`, `ReportExportModal.tsx`, `SvgTimeSeriesChart.tsx`, `SvgDonutChart.tsx`, `EpistemicBadge.tsx`.
+    - Integrated into main navigation in `frontend/src/App.tsx`.
+  - Automated Testing:
+    - Authored 11 focused unit and integration tests (`tests/unit/test_phase8/test_network_dashboard_reporting.py`) with 100% pass rate.
+
+---
+
+## [0.1.0-alpha.6] - 2026-11-24
+
+### Added
+- Completed Phase 8 Milestone 8.1: Domain B — Passive Network Telemetry Foundation & Network Asset Discovery:
+  - Canonical network telemetry and asset discovery models (`backend/app/models/network.py`):
+    - `AssetLifecycleStatus` canonical 5-stage state machine: `DISCOVERED` → `PARTIALLY_FINGERPRINTED` → `FINGERPRINTED` → `AUTHORIZED` / `FLAGGED_UNAUTHORIZED`. `AUTHORIZED` requires explicit human analyst approval; `FLAGGED_UNAUTHORIZED` is advisory metadata only (zero automated quarantine or network isolation implemented).
+    - `TelemetryScope` (`TELEMETRY_LOCAL`, `TELEMETRY_NETWORK_WIDE`).
+    - `NetworkAdapterType` (`SURICATA_EVE`, `ZEEK_LOG`, `NETFLOW_IPFIX`, `HOST_SOCKET`, `CUSTOM_ADAPTER`).
+    - `NetworkAssetRecord` with multi-confidence scoring (device, OS ≤ 0.75 without sensor, service), derived `is_authorized`, and NaN/Inf validation.
+    - `PassiveTelemetryEvent` enforcing zero packet payload persistence (`raw_payload_discarded=True`).
+    - Request/response schemas for adapter registration, key rotation, deactivation, asset authorization, and telemetry ingestion.
+  - Robust service layer (`backend/app/services/network_asset_service.py`):
+    - Dual token-bucket rate limiter enforcing adapter limits (600 req/min, 1,500 EPS sustained, 2,500 burst, 5 MB/s) and tenant aggregation limits (2,400 req/min, 5,000 EPS aggregate, 20 MB/s).
+    - Queue capacity and memory ceilings (50 MB adapter / 200 MB tenant) with fair-share backpressure event shedding.
+    - Cryptographic adapter authentication using 256-bit CSPRNG API keys, SHA-256 hash storage, constant-time `hmac.compare_digest` verification, key rotation, and revocation.
+    - Server-side tenant derivation from authenticated adapter context with strict anti-spoofing rejection (HTTP 403 on mismatch).
+    - Telemetry scope constraint enforcement (local segment adapters restricted from external IP origination).
+    - Passive network asset discovery with MAC-to-IP correlation, first/last seen tracking, and protocol fingerprinting.
+    - Decoupled technical confidence from administrative approval state.
+    - Phase 4 HMAC-chained audit ledger integration for key rotation, deactivation, and asset authorization transitions.
+  - REST API endpoint integration (`backend/app/api/v1/endpoints/network.py`):
+    - 9 endpoints mounted under `/api/v1/network`: `/telemetry/ingest`, `/assets`, `/assets/{id}`, `/assets/{id}/authorize`, `/assets/{id}/flag-unauthorized`, `/adapters`, `/adapters/register`, `/adapters/{id}/rotate-key`, `/adapters/{id}/deactivate`.
+    - Protected by Phase 4 RBAC: machine telemetry adapters authenticate via `X-Adapter-Key` / Bearer token header against SHA-256 key hashes; human-user endpoints enforce `require_permission(PermissionCode.ASSETS_READ)` for asset/adapter inspection, `require_permission(PermissionCode.ASSETS_MANAGE)` for HITL asset authorization and flagging, and `require_permission(PermissionCode.POLICIES_MANAGE)` for adapter registration, key rotation, and deactivation.
+  - Pruned cross-engine database migrations (`0008_phase8_network_ndr_up.sql` / `0008_phase8_network_ndr_down.sql`):
+    - Strictly creates and drops `network_adapters` and `network_assets` tables.
+    - Explicitly defers `network_flow_rollups` (Milestone 8.2) and `dns_security_logs` (Milestone 8.3/8.4).
+    - SQLite migration execution verified; PostgreSQL compatibility statically inspected, with live PostgreSQL execution testing deferred.
+  - Technical design specification (`docs/architecture/network/NETWORK_SECURITY_NDR.md`):
+    - Architectural blueprint for passive NDR, telemetry ingestion, rate limiting, and asset discovery.
+  - 33 automated unit, integration, and in-memory migration tests passing with 100% pass rate (`tests/unit/test_phase8/`).
 
 ---
 

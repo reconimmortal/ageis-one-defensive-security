@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import SiemDashboard from './components/SiemDashboard';
+import NetworkDashboard from './components/network/NetworkDashboard';
 
 interface HealthData {
   platform: string;
@@ -10,7 +11,7 @@ interface HealthData {
 }
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<'siem' | 'core'>('siem');
+  const [activeModule, setActiveModule] = useState<'network' | 'siem' | 'core'>('network');
   const [health, setHealth] = useState<HealthData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,12 +42,22 @@ export default function App() {
           </div>
           <span className="font-semibold text-lg tracking-wider text-slate-100">AEGIS ONE</span>
           <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-mono">
-            Phase 6 • SIEM & Detection
+            Phase 8.6 • Network NDR & Reporting
           </span>
         </div>
 
         {/* Global Module Navigation */}
-        <div className="flex items-center space-x-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <div className="flex items-center space-x-2 bg-slate-950 p-1 rounded-xl border border-slate-800 font-mono">
+          <button
+            onClick={() => setActiveModule('network')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              activeModule === 'network'
+                ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Network Security & NDR
+          </button>
           <button
             onClick={() => setActiveModule('siem')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
@@ -78,7 +89,19 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 p-8 max-w-7xl mx-auto w-full space-y-6">
-        {activeModule === 'siem' ? (
+        {activeModule === 'network' ? (
+          <div>
+            <div className="mb-6">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-100">
+                Network Security & Passive NDR Console
+              </h1>
+              <p className="text-sm text-slate-400 mt-1">
+                Passive asset discovery, Layer 2/3/4/7 flow aggregation, deterministic detection (RULE-009–014), and forensic reporting.
+              </p>
+            </div>
+            <NetworkDashboard />
+          </div>
+        ) : activeModule === 'siem' ? (
           <div>
             <div className="mb-6">
               <h1 className="text-2xl font-bold tracking-tight text-slate-100">
