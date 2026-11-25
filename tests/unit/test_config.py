@@ -9,7 +9,7 @@ from backend.app.core.config import Settings
 def test_settings_default_values():
     """Verify default configuration attributes adhere to security specifications."""
     s = Settings(
-        AEGIS_SECRET_KEY=SecretStr("test-secret-key-that-is-at-least-32-chars-long"),
+        AEGIS_SECRET_KEY=SecretStr("test-secret-key-that-is-at-least-64-characters-long-for-phase10b"),
     )
     assert s.AEGIS_PLATFORM_NAME == "AEGIS ONE"
     assert s.AEGIS_API_PREFIX == "/api/v1"
@@ -18,15 +18,17 @@ def test_settings_default_values():
 
 
 def test_settings_secret_key_validation():
-    """Verify short secret keys are rejected by cryptographic validator."""
+    """Verify short secret keys (< 64 chars) are rejected by cryptographic validator."""
     with pytest.raises(ValidationError):
         Settings(AEGIS_SECRET_KEY=SecretStr("too-short"))
+    with pytest.raises(ValidationError):
+        Settings(AEGIS_SECRET_KEY=SecretStr("test-secret-key-that-is-only-46-chars-long-123"))
 
 
 def test_settings_redaction():
     """Verify sensitive fields are redacted when exporting safe configuration."""
     s = Settings(
-        AEGIS_SECRET_KEY=SecretStr("super-secret-key-that-is-very-long-and-secure"),
+        AEGIS_SECRET_KEY=SecretStr("super-secret-key-that-is-at-least-64-characters-long-and-secure!"),
         POSTGRES_PASSWORD=SecretStr("db-password-12345"),
     )
     safe = s.to_safe_dict()

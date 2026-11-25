@@ -3,13 +3,14 @@
 Enforces least-privilege RBAC permission boundaries on high-security operations.
 """
 
-from typing import Any, Dict, List
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 
 from backend.app.audit.service import AuditEntry, audit_service
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, RoleName, require_permission, require_role
 from backend.app.core.security import TokenPayload
+from backend.app.services.iam_service import iam_service
 
 router = APIRouter()
 
@@ -96,4 +97,82 @@ async def create_security_policy(
         status="created",
         policy_id=policy_id,
         name=payload.name,
+    )
+
+
+class TenantCreateRequest(BaseModel):
+    tenant_id: str = Field(..., min_length=2, max_length=128)
+    display_name: str = Field(..., min_length=2, max_length=256)
+    plan_tier: str = Field(default="standard", max_length=32)
+    max_sessions_per_user: Optional[int] = Field(default=None, ge=1)
+
+
+class TenantStatusUpdateRequest(BaseModel):
+    status: str = Field(..., description="ACTIVE | SUSPENDED | DELETED")
+
+
+class TenantResponse(BaseModel):
+    tenant_id: str
+    display_name: str
+    status: str
+    plan_tier: str
+    max_sessions_per_user: Optional[int] = None
+
+
+@router.post(
+    "/tenants",
+    response_model=TenantResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Tenant in Authoritative Registry",
+    tags=["Administration & Audit"],
+)
+async def create_tenant_route(
+    payload: TenantCreateRequest,
+    current_user: TokenPayload = Depends(require_role(RoleName.PLATFORM_OWNER)),
+) -> TenantResponse:
+    """Register a new tenant (Platform Owner only)."""
+    ok, msg, tenant = await iam_service.create_tenant(
+        tenant_id=payload.tenant_id,
+        display_name=payload.display_name,
+        plan_tier=payload.plan_tier,
+        max_sessions_per_user=payload.max_sessions_per_user,
+        created_by=current_user.email,
+    )
+    if not ok or tenant is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=msg)
+    return TenantResponse(
+        tenant_id=tenant.id,
+        display_name=tenant.display_name,
+        status=tenant.status,
+        plan_tier=tenant.plan_tier,
+        max_sessions_per_user=tenant.max_sessions_per_user,
+    )
+
+
+@router.patch(
+    "/tenants/{tenant_id}/status",
+    response_model=TenantResponse,
+    summary="Update Tenant Lifecycle Status",
+    tags=["Administration & Audit"],
+)
+async def update_tenant_status_route(
+    tenant_id: str,
+    payload: TenantStatusUpdateRequest,
+    current_user: TokenPayload = Depends(require_role(RoleName.PLATFORM_OWNER)),
+) -> TenantResponse:
+    """Activate, suspend, or soft-delete a tenant (Platform Owner only)."""
+    ok, msg, tenant = await iam_service.update_tenant_status(
+        tenant_id=tenant_id,
+        new_status=payload.status,
+        actor_email=current_user.email,
+    )
+    if not ok or tenant is None:
+        code = status.HTTP_404_NOT_FOUND if "not found" in msg.lower() else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(status_code=code, detail=msg)
+    return TenantResponse(
+        tenant_id=tenant.id,
+        display_name=tenant.display_name,
+        status=tenant.status,
+        plan_tier=tenant.plan_tier,
+        max_sessions_per_user=tenant.max_sessions_per_user,
     )

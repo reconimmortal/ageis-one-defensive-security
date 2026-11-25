@@ -1,20 +1,32 @@
-"""AEGIS ONE — Authentication & Identity Endpoints.
+"""AEGIS ONE — Authentication & Identity Endpoints (Phase 10.1B).
 
-Implements secure login, logout, registration, password reset, refresh token rotation,
-and user profile retrieval with granular RBAC permissions.
+Implements persistent tenant-validated login, admin/invite-controlled registration,
+logout with session/token revocation, HttpOnly cookie + CSRF refresh rotation,
+password reset with full session revocation, and user session management.
 """
+from __future__ import annotations
 
-from typing import List, Optional, Set
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+import hmac
+import json
+from datetime import datetime
+from typing import List, Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 
-from backend.app.core.rbac import get_permissions_for_roles
+from backend.app.core.config import settings
+from backend.app.core.rbac import PermissionCode, RoleName, get_permissions_for_roles
 from backend.app.core.security import TokenPayload, decode_access_token
 from backend.app.services.iam_service import iam_service
 
 router = APIRouter()
 security_bearer = HTTPBearer(auto_error=False)
+
+REFRESH_COOKIE_NAME = "aegis_refresh_token"
+CSRF_COOKIE_NAME = "aegis_csrf"
+REFRESH_COOKIE_PATH = "/api/v1/auth/refresh"
+API_CLIENT_TYPES = {"api", "cli", "sensor"}
 
 
 # --- Request & Response Schemas ---
@@ -26,10 +38,12 @@ class LoginRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: str
+    refresh_token: Optional[str] = None
+    refresh_token_in_cookie: bool = True
     token_type: str = "bearer"
     expires_in_minutes: int
     user_id: str
+    tenant_id: str
     roles: List[str]
     permissions: List[str]
 
@@ -37,24 +51,27 @@ class TokenResponse(BaseModel):
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
-    organization_id: str
+    organization_id: str = Field(default="")
     roles: Optional[List[str]] = None
+    invite_token: Optional[str] = None
 
 
 class RegisterResponse(BaseModel):
     message: str
     user_id: str
+    tenant_id: str
     email: str
     roles: List[str]
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str
+    refresh_token: Optional[str] = None
 
 
 class RefreshResponse(BaseModel):
     access_token: str
-    refresh_token: str
+    refresh_token: Optional[str] = None
+    refresh_token_in_cookie: bool = True
     token_type: str = "bearer"
 
 
@@ -80,12 +97,62 @@ class UserProfileResponse(BaseModel):
     is_active: bool
 
 
+class SessionSummary(BaseModel):
+    session_id: str
+    client_type: str
+    created_at: datetime
+    last_rotated_at: datetime
+    expires_at: datetime
+    ip_address: Optional[str] = None
+    user_agent: Optional[str] = None
+
+
+class SessionListResponse(BaseModel):
+    total_sessions: int
+    sessions: List[SessionSummary]
+
+
+def _resolve_client_type(request: Request) -> str:
+    header_val = request.headers.get("X-AEGIS-Client", "").lower().strip()
+    if header_val in API_CLIENT_TYPES:
+        return header_val
+    return "browser"
+
+
+def _set_refresh_cookies(response: Response, refresh_token: str, csrf_token: str) -> None:
+    is_prod = settings.AEGIS_ENV == "production"
+    max_age = settings.AEGIS_REFRESH_TOKEN_EXPIRE_DAYS * 86400
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        httponly=True,
+        secure=is_prod,
+        samesite="strict",
+        path=REFRESH_COOKIE_PATH,
+        max_age=max_age,
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,
+        secure=is_prod,
+        samesite="strict",
+        path=REFRESH_COOKIE_PATH,
+        max_age=max_age,
+    )
+
+
+def _clear_refresh_cookies(response: Response) -> None:
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH)
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path=REFRESH_COOKIE_PATH)
+
+
 # --- Authentication Dependency ---
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security_bearer),
 ) -> TokenPayload:
-    """Dependency validating the incoming Bearer JWT access token and revocation state."""
+    """Dependency validating the incoming Bearer JWT access token and persistent revocation state."""
     if not credentials or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -95,15 +162,13 @@ async def get_current_user(
 
     raw_token = credentials.credentials
 
-    # 1. Check revocation blacklist
-    if iam_service.is_token_revoked(raw_token):
+    if await iam_service.is_token_revoked(raw_token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication token has been revoked. Please re-authenticate.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # 2. Decode and validate signature/expiration
     payload = decode_access_token(raw_token)
     if not payload:
         raise HTTPException(
@@ -123,15 +188,27 @@ async def get_current_user(
     summary="Authenticate Operator",
     tags=["Authentication"],
 )
-async def login(payload: LoginRequest, request: Request) -> TokenResponse:
-    """Verify operator credentials, check lockout status, and issue access & refresh tokens."""
+async def login(payload: LoginRequest, request: Request, response: Response) -> TokenResponse:
+    """Verify credentials, enforce active tenant & atomic session cap, and issue tokens."""
     client_ip = request.client.host if request.client else "127.0.0.1"
-    success, msg, tokens = iam_service.authenticate_user(
-        email=payload.email, password=payload.password, ip_address=client_ip
+    user_agent = request.headers.get("User-Agent")
+    client_type = _resolve_client_type(request)
+
+    success, msg, tokens = await iam_service.authenticate_user(
+        email=payload.email,
+        password=payload.password,
+        ip_address=client_ip,
+        user_agent=user_agent,
+        client_type=client_type,
     )
 
     if not success or not tokens:
-        if "locked" in msg.lower():
+        if tokens and tokens.get("error_code") == "SESSION_LIMIT_REACHED":
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=msg,
+            )
+        if "locked" in msg.lower() or "suspended" in msg.lower():
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=msg,
@@ -142,16 +219,29 @@ async def login(payload: LoginRequest, request: Request) -> TokenResponse:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user = iam_service.get_user_by_id(tokens["user_id"])
-    roles = user.roles if user else []
+    user = await iam_service.get_user_by_id(tokens["user_id"])
+    try:
+        roles = json.loads(user.roles or "[]") if user else []
+    except Exception:
+        roles = []
     permissions = sorted(list(get_permissions_for_roles(roles)))
+
+    if client_type == "browser":
+        _set_refresh_cookies(response, tokens["refresh_token"], tokens["csrf_token"])
+        refresh_out: Optional[str] = None
+        in_cookie = True
+    else:
+        refresh_out = tokens["refresh_token"]
+        in_cookie = False
 
     return TokenResponse(
         access_token=tokens["access_token"],
-        refresh_token=tokens["refresh_token"],
+        refresh_token=refresh_out,
+        refresh_token_in_cookie=in_cookie,
         token_type="bearer",
-        expires_in_minutes=30,
+        expires_in_minutes=settings.AEGIS_ACCESS_TOKEN_EXPIRE_MINUTES,
         user_id=tokens["user_id"],
+        tenant_id=tokens["tenant_id"],
         roles=roles,
         permissions=permissions,
     )
@@ -161,17 +251,43 @@ async def login(payload: LoginRequest, request: Request) -> TokenResponse:
     "/register",
     response_model=RegisterResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register New User",
+    summary="Register New User (Admin or Invitation Controlled)",
     tags=["Authentication"],
 )
-async def register(payload: RegisterRequest) -> RegisterResponse:
-    """Register an account subject to password complexity validation."""
-    success, msg, user = iam_service.register_user(
-        email=payload.email,
-        password=payload.password,
-        organization_id=payload.organization_id,
-        roles=payload.roles,
-    )
+async def register(
+    payload: RegisterRequest,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+) -> RegisterResponse:
+    """Register an account via an admin JWT (users:manage) or a single-use invitation token."""
+    if payload.invite_token:
+        success, msg, user = await iam_service.register_user(
+            email=payload.email,
+            password=payload.password,
+            organization_id=payload.organization_id,
+            roles=None,
+            actor_email="invite",
+            invite_token=payload.invite_token,
+        )
+    else:
+        caller = await get_current_user(credentials)  # type: ignore[arg-type]
+        caller_perms = get_permissions_for_roles(caller.roles)
+        if PermissionCode.USERS_MANAGE not in caller_perms:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: Insufficient privileges. Required permission: 'users:manage'.",
+            )
+        target_org = (
+            payload.organization_id
+            if RoleName.PLATFORM_OWNER in caller.roles and payload.organization_id
+            else caller.tenant_id
+        )
+        success, msg, user = await iam_service.register_user(
+            email=payload.email,
+            password=payload.password,
+            organization_id=target_org,
+            roles=payload.roles,
+            actor_email=caller.email,
+        )
 
     if not success or not user:
         raise HTTPException(
@@ -179,11 +295,17 @@ async def register(payload: RegisterRequest) -> RegisterResponse:
             detail=msg,
         )
 
+    try:
+        user_roles = json.loads(user.roles or "[]")
+    except Exception:
+        user_roles = []
+
     return RegisterResponse(
         message=msg,
         user_id=user.id,
+        tenant_id=user.tenant_id,
         email=user.email,
-        roles=user.roles,
+        roles=user_roles,
     )
 
 
@@ -194,13 +316,19 @@ async def register(payload: RegisterRequest) -> RegisterResponse:
     tags=["Authentication"],
 )
 async def logout(
+    response: Response,
     current_user: TokenPayload = Depends(get_current_user),
     credentials: HTTPAuthorizationCredentials = Depends(security_bearer),
 ) -> StatusResponse:
-    """Revoke the current access token and invalidate session."""
+    """Revoke the current access token and invalidate its session family."""
     if credentials and credentials.credentials:
-        iam_service.revoke_token(credentials.credentials, actor_email=current_user.email)
-    return StatusResponse(message="Logged out successfully. Token has been revoked.")
+        await iam_service.revoke_token(
+            credentials.credentials,
+            actor_email=current_user.email,
+            session_id=current_user.session_id,
+        )
+    _clear_refresh_cookies(response)
+    return StatusResponse(message="Logged out successfully. Token and session have been revoked.")
 
 
 @router.post(
@@ -209,11 +337,44 @@ async def logout(
     summary="Rotate Refresh Token",
     tags=["Authentication"],
 )
-async def refresh_token_route(payload: RefreshRequest, request: Request) -> RefreshResponse:
-    """Rotate an active refresh token and issue fresh credentials. Detects reuse attacks."""
+async def refresh_token_route(
+    request: Request,
+    response: Response,
+    payload: Optional[RefreshRequest] = Body(default=None),
+) -> RefreshResponse:
+    """Rotate an active refresh token. Enforces Double Submit CSRF on browser cookies."""
     client_ip = request.client.host if request.client else "127.0.0.1"
-    success, msg, tokens = iam_service.rotate_refresh_token(
-        old_refresh_token=payload.refresh_token, ip_address=client_ip
+    user_agent = request.headers.get("User-Agent")
+    client_type = _resolve_client_type(request)
+
+    if client_type in API_CLIENT_TYPES:
+        raw_refresh = payload.refresh_token if payload else None
+        if not raw_refresh:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing refresh token.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    else:
+        raw_refresh = request.cookies.get(REFRESH_COOKIE_NAME)
+        if not raw_refresh:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing refresh cookie.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME, "")
+        csrf_header = request.headers.get("X-CSRF-Token", "")
+        if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="CSRF validation failed.",
+            )
+
+    success, msg, tokens = await iam_service.rotate_refresh_token(
+        old_refresh_token=raw_refresh,
+        ip_address=client_ip,
+        user_agent=user_agent,
     )
 
     if not success or not tokens:
@@ -223,9 +384,18 @@ async def refresh_token_route(payload: RefreshRequest, request: Request) -> Refr
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if tokens.get("client_type") == "browser":
+        _set_refresh_cookies(response, tokens["refresh_token"], tokens["csrf_token"])
+        refresh_out: Optional[str] = None
+        in_cookie = True
+    else:
+        refresh_out = tokens["refresh_token"]
+        in_cookie = False
+
     return RefreshResponse(
         access_token=tokens["access_token"],
-        refresh_token=tokens["refresh_token"],
+        refresh_token=refresh_out,
+        refresh_token_in_cookie=in_cookie,
         token_type="bearer",
     )
 
@@ -239,8 +409,7 @@ async def refresh_token_route(payload: RefreshRequest, request: Request) -> Refr
 async def request_password_reset(payload: PasswordResetRequest, request: Request) -> StatusResponse:
     """Request a password reset token. Resists user enumeration by returning a constant response."""
     client_ip = request.client.host if request.client else "127.0.0.1"
-    token = iam_service.request_password_reset(email=payload.email, ip_address=client_ip)
-    # In automated testing / dev, if token is generated it's logged; in prod dispatched via email
+    await iam_service.request_password_reset(email=payload.email, ip_address=client_ip)
     return StatusResponse(
         message="If an account exists for this email, password reset instructions have been dispatched."
     )
@@ -255,9 +424,9 @@ async def request_password_reset(payload: PasswordResetRequest, request: Request
 async def confirm_password_reset(
     payload: PasswordResetConfirmRequest, request: Request
 ) -> StatusResponse:
-    """Consume single-use password reset token and update account password."""
+    """Consume single-use password reset token, update password, and revoke all user sessions."""
     client_ip = request.client.host if request.client else "127.0.0.1"
-    success, msg = iam_service.confirm_password_reset(
+    success, msg = await iam_service.confirm_password_reset(
         token=payload.token, new_password=payload.new_password, ip_address=client_ip
     )
 
@@ -289,3 +458,56 @@ async def get_my_profile(
         permissions=permissions,
         is_active=True,
     )
+
+
+@router.get(
+    "/sessions",
+    response_model=SessionListResponse,
+    summary="List Active User Sessions",
+    tags=["Authentication"],
+)
+async def list_my_sessions(
+    current_user: TokenPayload = Depends(get_current_user),
+) -> SessionListResponse:
+    """Return active sessions strictly scoped to the authenticated caller."""
+    sessions = await iam_service.list_user_sessions(
+        user_id=current_user.sub,
+        tenant_id=current_user.tenant_id,
+    )
+    items = [
+        SessionSummary(
+            session_id=s.session_id,
+            client_type=s.client_type,
+            created_at=s.created_at,
+            last_rotated_at=s.last_rotated_at,
+            expires_at=s.expires_at,
+            ip_address=s.ip_address,
+            user_agent=s.user_agent,
+        )
+        for s in sessions
+    ]
+    return SessionListResponse(total_sessions=len(items), sessions=items)
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    response_model=StatusResponse,
+    summary="Revoke Specific Session",
+    tags=["Authentication"],
+)
+async def revoke_my_session(
+    session_id: str,
+    current_user: TokenPayload = Depends(get_current_user),
+) -> StatusResponse:
+    """Revoke a specific session owned by the caller (or any tenant session by Tenant Admin)."""
+    is_admin = PermissionCode.USERS_MANAGE in get_permissions_for_roles(current_user.roles)
+    ok, code, msg = await iam_service.revoke_session(
+        session_id=session_id,
+        actor_user_id=current_user.sub,
+        actor_tenant_id=current_user.tenant_id,
+        is_admin=is_admin,
+        actor_email=current_user.email,
+    )
+    if not ok:
+        raise HTTPException(status_code=code, detail=msg)
+    return StatusResponse(message=msg)

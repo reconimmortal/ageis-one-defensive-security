@@ -23,10 +23,19 @@ from backend.app.services.siem_service import siem_service
 
 @pytest_asyncio.fixture
 async def admin_token(async_client: AsyncClient):
-    """Authenticate with standard admin account."""
+    """Create and authenticate a Platform Owner user."""
+    email = f"siem_admin_{uuid.uuid4().hex[:6]}@test.com"
+    pw = "AegisSecureAdmin2026!"
+    await iam_service.create_tenant(tenant_id="org-test", display_name="Test Org")
+    await iam_service.register_user(
+        email=email,
+        password=pw,
+        organization_id="org-test",
+        roles=["Platform Owner"],
+    )
     response = await async_client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@aegis-one.com", "password": "AegisSecureAdmin2026!"},
+        json={"email": email, "password": pw},
     )
     assert response.status_code == 200
     return response.json()["access_token"]
@@ -37,7 +46,8 @@ async def analyst_token(async_client: AsyncClient):
     """Create and authenticate a Security Analyst user."""
     email = f"siem_analyst_{uuid.uuid4().hex[:6]}@test.com"
     pw = "AnalystSecure2026!"
-    iam_service.register_user(
+    await iam_service.create_tenant(tenant_id="org-test", display_name="Test Org")
+    await iam_service.register_user(
         email=email,
         password=pw,
         organization_id="org-test",
@@ -56,7 +66,8 @@ async def unprivileged_token(async_client: AsyncClient):
     """Create and authenticate a user with no operational security permissions."""
     email = f"guest_{uuid.uuid4().hex[:6]}@test.com"
     pw = "GuestSecure2026!"
-    iam_service.register_user(
+    await iam_service.create_tenant(tenant_id="org-test", display_name="Test Org")
+    await iam_service.register_user(
         email=email,
         password=pw,
         organization_id="org-test",

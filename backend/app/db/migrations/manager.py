@@ -169,6 +169,13 @@ EXPECTED_SCHEMA_INVENTORY: Dict[str, Set[str]] = {
         "orch_execution_outcomes",
         "orch_audit_evidence",
     },
+    "0010": {
+        "iam_tenants",
+        "iam_users",
+        "iam_sessions",
+        "iam_revoked_tokens",
+        "iam_invitations",
+    },
 }
 
 
@@ -197,10 +204,15 @@ class MigrationManager:
         target_suffix = f"_{direction}_{dialect}.sql"
         standard_suffix = f"_{direction}.sql"
 
-        # Check for dialect-specific file
+        # Check for dialect-specific file (including 'pg' alias for 'postgresql')
         dialect_matches = list(self.migrations_dir.glob(f"{version}_*{target_suffix}"))
         if dialect_matches:
             return dialect_matches[0].name
+
+        if dialect == "postgresql":
+            pg_matches = list(self.migrations_dir.glob(f"{version}_*_{direction}_pg.sql"))
+            if pg_matches:
+                return pg_matches[0].name
 
         # Check for standard file
         standard_matches = list(self.migrations_dir.glob(f"{version}_*{standard_suffix}"))
@@ -426,6 +438,14 @@ class MigrationManager:
     async def rollback_phase9_migration(self, engine: AsyncEngine) -> List[str]:
         """Rollback Phase 9 Orchestration & Playbooks tables cleanly (downgrade)."""
         return await self.execute_migration(engine, "0009", "down")
+
+    async def apply_phase10b_migration(self, engine: AsyncEngine) -> List[str]:
+        """Apply Phase 10.1B Tenant Session Lifecycle forward migration."""
+        return await self.execute_migration(engine, "0010", "up")
+
+    async def rollback_phase10b_migration(self, engine: AsyncEngine) -> List[str]:
+        """Rollback Phase 10.1B Tenant Session Lifecycle tables cleanly (downgrade)."""
+        return await self.execute_migration(engine, "0010", "down")
 
 
 migration_manager = MigrationManager()

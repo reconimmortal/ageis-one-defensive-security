@@ -21,7 +21,8 @@ from backend.app.services.iam_service import iam_service
 async def analyst_token(async_client: AsyncClient):
     email = f"ingest_analyst_{uuid.uuid4().hex[:6]}@test.com"
     pw = "BatchSecure2026!"
-    iam_service.register_user(
+    await iam_service.create_tenant(tenant_id="org-batch-test", display_name="Batch Test Org")
+    await iam_service.register_user(
         email=email,
         password=pw,
         organization_id="org-batch-test",

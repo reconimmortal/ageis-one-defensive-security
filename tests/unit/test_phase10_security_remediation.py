@@ -9,15 +9,24 @@ Verifies:
 import uuid
 from datetime import datetime, timezone
 import pytest
+import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 
 from backend.app.main import app
 from backend.app.audit.service import audit_service
 from backend.app.core.security import create_access_token
 from backend.app.services.endpoint_service import endpoint_service
+from backend.app.services.iam_service import iam_service
 
 
 # --- Fixtures ---
+
+@pytest_asyncio.fixture(autouse=True)
+async def _seed_active_tenants(_migrate_phase10b_test_db):
+    """Ensure test tenants exist as ACTIVE in the persistent tenant registry."""
+    for tid in ("tenant-alpha", "tenant-beta", "tenant-gamma", "tenant-x", "tenant-y"):
+        await iam_service.create_tenant(tenant_id=tid, display_name=f"Test {tid}")
+
 
 @pytest.fixture
 def auth_headers_factory():

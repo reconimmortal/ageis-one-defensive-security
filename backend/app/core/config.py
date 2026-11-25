@@ -29,13 +29,27 @@ class Settings(BaseSettings):
     AEGIS_PORT: int = Field(default=8000, description="Bind port for API service")
 
     # Security & Cryptography
+    # D-01: HS256 is an explicit temporary decision for Phase 10.1B; EdDSA/Ed25519 migration is deferred to Phase 10.2.
     AEGIS_SECRET_KEY: SecretStr = Field(
-        default=SecretStr("replace-with-a-secure-random-64-character-hex-string-for-dev"),
-        description="Master cryptographic secret key (min 32 chars)",
+        default=SecretStr("replace-with-a-secure-random-64-character-hex-string-for-dev-0000"),
+        description="Master cryptographic secret key (min 64 chars)",
     )
-    AEGIS_ALGORITHM: str = Field(default="HS256", description="JWT signing algorithm")
+    AEGIS_ALGORITHM: str = Field(default="HS256", description="JWT signing algorithm (temporary HS256 per D-01)")
     AEGIS_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, description="Access token lifespan in minutes")
     AEGIS_REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, description="Refresh token lifespan in days")
+    AEGIS_MAX_SESSIONS_PER_USER: int = Field(
+        default=5,
+        ge=1,
+        description="Default maximum concurrent active sessions per user (D-05)",
+    )
+    AEGIS_BOOTSTRAP_ADMIN_EMAIL: Optional[str] = Field(
+        default=None,
+        description="One-time CLI bootstrap Platform Owner email (D-08)",
+    )
+    AEGIS_BOOTSTRAP_ADMIN_PASSWORD: Optional[SecretStr] = Field(
+        default=None,
+        description="One-time CLI bootstrap Platform Owner password (D-07/D-08)",
+    )
 
     # CORS & Network Perimeter
     AEGIS_CORS_ORIGINS: List[str] = Field(
@@ -67,9 +81,9 @@ class Settings(BaseSettings):
     @field_validator("AEGIS_SECRET_KEY")
     @classmethod
     def validate_secret_key_length(cls, v: SecretStr) -> SecretStr:
-        """Validate secret key meets minimum entropy standards."""
-        if len(v.get_secret_value()) < 32:
-            raise ValueError("AEGIS_SECRET_KEY must be at least 32 characters long for cryptographic security.")
+        """Validate secret key meets minimum entropy standards (64 chars per D-01)."""
+        if len(v.get_secret_value()) < 64:
+            raise ValueError("AEGIS_SECRET_KEY must be at least 64 characters long for cryptographic security.")
         return v
 
     @property
@@ -86,7 +100,12 @@ class Settings(BaseSettings):
     def to_safe_dict(self) -> Dict[str, Any]:
         """Export settings dictionary with all sensitive values securely redacted."""
         raw = self.model_dump()
-        redacted_keys = {"AEGIS_SECRET_KEY", "POSTGRES_PASSWORD", "DATABASE_URL_OVERRIDE"}
+        redacted_keys = {
+            "AEGIS_SECRET_KEY",
+            "AEGIS_BOOTSTRAP_ADMIN_PASSWORD",
+            "POSTGRES_PASSWORD",
+            "DATABASE_URL_OVERRIDE",
+        }
         for k in redacted_keys:
             if k in raw and raw[k] is not None:
                 raw[k] = "[REDACTED]"

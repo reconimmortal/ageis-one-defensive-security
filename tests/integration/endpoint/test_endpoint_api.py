@@ -22,10 +22,19 @@ from backend.app.services.iam_service import iam_service
 
 @pytest_asyncio.fixture
 async def admin_token(async_client):
-    """Obtain a valid admin token."""
+    """Create and authenticate a Platform Owner user."""
+    email = f"admin_{uuid.uuid4().hex[:6]}@test.com"
+    pw = "AegisSecureAdmin2026!"
+    await iam_service.create_tenant(tenant_id="org-test", display_name="Test Org")
+    await iam_service.register_user(
+        email=email,
+        password=pw,
+        organization_id="org-test",
+        roles=["Platform Owner"],
+    )
     response = await async_client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@aegis-one.com", "password": "AegisSecureAdmin2026!"},
+        json={"email": email, "password": pw},
     )
     assert response.status_code == 200
     return response.json()["access_token"]
@@ -36,7 +45,8 @@ async def analyst_token(async_client):
     """Create and authenticate a Security Analyst user."""
     email = f"analyst_{uuid.uuid4().hex[:6]}@test.com"
     pw = "AnalystSecure2026!"
-    iam_service.register_user(
+    await iam_service.create_tenant(tenant_id="org-test", display_name="Test Org")
+    await iam_service.register_user(
         email=email,
         password=pw,
         organization_id="org-test",
@@ -121,7 +131,8 @@ class TestEndpointAuthRequired:
         # Use a distinct dedicated user account so the admin fixture token is never revoked
         email = f"revoked_user_{uuid.uuid4().hex[:6]}@test.com"
         pw = "RevokeSecure2026!"
-        iam_service.register_user(
+        await iam_service.create_tenant(tenant_id="org-test", display_name="Test Org")
+        await iam_service.register_user(
             email=email, password=pw, organization_id="org-test",
             roles=["Security Analyst"],
         )
@@ -420,7 +431,8 @@ class TestEndpointInventoryAuth:
         """User without assets:read permission should be denied access with HTTP 403."""
         email = f"guest_{uuid.uuid4().hex[:6]}@test.com"
         pw = "GuestSecure2026!"
-        iam_service.register_user(
+        await iam_service.create_tenant(tenant_id="org-test", display_name="Test Org")
+        await iam_service.register_user(
             email=email, password=pw, organization_id="org-test",
             roles=["Guest"]
         )

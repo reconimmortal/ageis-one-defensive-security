@@ -2,9 +2,9 @@
 
 > **Canonical Tracking Document.** Mirrored with [`docs/tracking/PROJECT_STATUS.md`](file:///C:/Users/acer/OneDrive/Attachments/AGEIS_ONE/docs/tracking/PROJECT_STATUS.md).
 
-**Current Phase:** Phase 9 — Automated Orchestration & Playbooks (Milestones 9.1–9.9 Complete)
+**Current Phase:** Phase 10.1B — Persistent IAM, Session Lifecycle & Tenant Isolation (In Progress — Gates 1–8 Closed; PostgreSQL 16 Verification Deferred)
 **Status Date:** 2026-11-25
-**Project Phase Status:** Phase 9 Complete (Milestones 9.1–9.9 Implemented & Verified with 20 Focused Tests + Full Regression)
+**Project Phase Status:** Phase 10.1B Gates 1–8 Complete on SQLite (`357 passed, 2 skipped, 0 failed/errors/warnings`); Live PostgreSQL 16 Verification UNVERIFIED / DEFERRED
 **Workspace Path:** `C:\Users\acer\OneDrive\Attachments\AGEIS_ONE`
 **Overall Six-Pillar Engineering Readiness Index (ERI):** `91.00%`
 **Phase 9 Functional Scope Readiness:** `100.00%` *(All Phase 9 Milestones 9.1–9.9 Implemented and Verified)*
@@ -124,3 +124,45 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
   - Migration execution concurrency locking across distributed application workers.
   - Migration script SHA-256 checksum verification and tamper detection.
   - Lexical / AST-based SQL DDL statement parser replacing naive semicolon splitting.
+
+---
+
+## 5. Phase 10.1B — Gates 1–8 Status, Evidence & Operational Usage
+
+> **Phase Status:** **IN PROGRESS** — Gates 1–8 are completed and closed based on SQLite (`aiosqlite`) runtime evidence and static PostgreSQL DDL checks. Phase 10.1B (and Phase 10) is **NOT** fully complete because live PostgreSQL 16 verification remains deferred.
+
+### 5.1 Phase 10.1B Gate Summary (Gates 1–8 Closed)
+- **Gates 1–5 (Implementation & Core Hardening):** Persistent ORM models (`backend/app/db/models/iam_orm.py`), dual-dialect migration `0010` (`0010_phase10b_session_lifecycle_{up,down}_{pg,sqlite}.sql`), `TenantContextMiddleware` (`backend/app/core/middleware.py`), `IAMService` (`backend/app/services/iam_service.py`), `auth`/`admin` endpoints, and administrative CLI (`backend/app/cli.py`).
+- **Gate 6 (Session & Tenant Security Verification):** SI-01 through SI-15 coverage in `tests/unit/test_phase10b_session_schema.py`, `tests/unit/test_phase10b_session_service.py`, and `tests/unit/test_phase10b_tenant_session.py`.
+- **Gate 7 (Legacy Regression Compatibility — Test-Only):** Updated `tests/integration/test_auth.py`, `tests/integration/test_iam.py`, `tests/unit/test_phase10_security_remediation.py`, and `tests/integration/siem/test_tenant_isolation.py`.
+- **Gate 8 (Static PG Dialect Check, Full Regression & Fixture Remediation — Closed):**
+  - Added static migration `0010` dialect assertions in `tests/unit/test_phase10_pg_syntax_validation.py` (4/4 passed).
+  - Remediated unawaited `IAMService.register_user(...)` and missing tenant/admin setup in `tests/integration/endpoint/test_endpoint_api.py`, `tests/integration/siem/test_batch_and_partial_failure.py`, and `tests/integration/siem/test_siem_api.py`.
+  - **Accepted Test-Only Scope Deviation:** `tests/unit/test_phase8/conftest.py` added `seed_phase8_tenants` (`@pytest_asyncio.fixture(autouse=True)`) to seed `tenant_alpha` and `tenant_beta` in `iam_tenants` for `TenantContextMiddleware` validation. Accepted by owner at Gate 8 closeout.
+
+### 5.2 Verified Test Results (SQLite / `aiosqlite`)
+- **Focused Remediation Run:** `42 passed, 0 failed, 0 errors, 0 skipped, 0 warnings`.
+- **Full Suite (`pytest tests/ -v --tb=short`):** `359 collected, 357 passed, 0 failed, 0 errors, 2 skipped, 0 warnings` (the 2 skipped tests are pre-existing Windows/platform skips in `tests/unit/test_sensor/test_fim_core.py`).
+
+### 5.3 PostgreSQL 16 Verification Status — UNVERIFIED / DEFERRED
+Static SQL dialect checks (`test_phase10_pg_syntax_validation.py`) do **not** constitute runtime verification. PostgreSQL support is **not** runtime-verified; the following remain **UNVERIFIED / DEFERRED**:
+- Live PostgreSQL 16 migration execution (`0010_phase10b_session_lifecycle_up_pg.sql` and `down_pg.sql`).
+- Row-lock concurrency (`SELECT ... FOR UPDATE` in `IAMService.authenticate_user`).
+- Native `TIMESTAMPTZ` behavior under PostgreSQL 16.
+- `asyncpg` runtime driver verification against a live PostgreSQL 16 server.
+
+### 5.4 IAM / Bootstrap CLI & Environment Configuration Usage
+- **Administrative CLI (`backend/app/cli.py`):**
+  - One-time Platform Owner bootstrap (creates system tenant if absent and initializes the single Platform Owner account; denied if any Platform Owner already exists):
+    ```bash
+    python -m backend.app.cli bootstrap_admin
+    ```
+    Requires `AEGIS_BOOTSTRAP_ADMIN_EMAIL` and `AEGIS_BOOTSTRAP_ADMIN_PASSWORD` (read from `Settings` / `.env` or environment variables).
+  - Bounded cleanup of expired sessions and expired revoked-token records:
+    ```bash
+    python -m backend.app.cli gc_sessions --limit 1000
+    ```
+- **Environment Configuration (`backend/app/core/config.py` / `.env.example`):**
+  - `AEGIS_SECRET_KEY` (minimum 64 characters), `AEGIS_ALGORITHM` (`HS256`), `AEGIS_ACCESS_TOKEN_EXPIRE_MINUTES` (default `30`), `AEGIS_REFRESH_TOKEN_EXPIRE_DAYS` (default `7`), `AEGIS_MAX_SESSIONS_PER_USER` (default `5`).
+  - `AEGIS_BOOTSTRAP_ADMIN_EMAIL` and `AEGIS_BOOTSTRAP_ADMIN_PASSWORD` (for `bootstrap_admin` CLI).
+  - Database settings: `POSTGRES_SERVER`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and optional `DATABASE_URL_OVERRIDE`.

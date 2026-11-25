@@ -18,14 +18,16 @@ from backend.app.services.iam_service import iam_service
 
 @pytest_asyncio.fixture
 async def tenant_a_analyst(async_client: AsyncClient):
+    await iam_service.create_tenant(tenant_id="org-tenant-alpha", display_name="Tenant Alpha")
     email = f"analyst_a_{uuid.uuid4().hex[:6]}@tenant-a.com"
     pw = "TenantASecure2026!"
-    iam_service.register_user(
+    ok, msg, _ = await iam_service.register_user(
         email=email,
         password=pw,
         organization_id="org-tenant-alpha",
         roles=["Security Analyst"],
     )
+    assert ok, msg
     res = await async_client.post("/api/v1/auth/login", json={"email": email, "password": pw})
     assert res.status_code == 200
     return res.json()["access_token"]
@@ -33,14 +35,16 @@ async def tenant_a_analyst(async_client: AsyncClient):
 
 @pytest_asyncio.fixture
 async def tenant_b_analyst(async_client: AsyncClient):
+    await iam_service.create_tenant(tenant_id="org-tenant-bravo", display_name="Tenant Bravo")
     email = f"analyst_b_{uuid.uuid4().hex[:6]}@tenant-b.com"
     pw = "TenantBSecure2026!"
-    iam_service.register_user(
+    ok, msg, _ = await iam_service.register_user(
         email=email,
         password=pw,
         organization_id="org-tenant-bravo",
         roles=["Security Analyst"],
     )
+    assert ok, msg
     res = await async_client.post("/api/v1/auth/login", json={"email": email, "password": pw})
     assert res.status_code == 200
     return res.json()["access_token"]

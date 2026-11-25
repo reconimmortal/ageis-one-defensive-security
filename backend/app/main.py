@@ -24,6 +24,7 @@ from backend.app.core.errors import (
     validation_exception_handler,
 )
 from backend.app.core.logging import logger, setup_logging
+from backend.app.core.middleware import TenantContextMiddleware
 from backend.app.db.session import engine
 
 
@@ -84,7 +85,8 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # 1. Custom Middlewares
+    # 1. Custom Middlewares (TenantContextMiddleware inner so SecurityHeaders/RequestContext wrap 401/403 responses)
+    app.add_middleware(TenantContextMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestContextMiddleware)
 

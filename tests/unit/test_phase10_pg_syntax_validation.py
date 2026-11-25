@@ -26,9 +26,28 @@ def test_0009_pg_script_uses_standard_postgresql_syntax():
     assert "BOOLEAN NOT NULL DEFAULT" in content
 
 
+def test_0010_pg_and_sqlite_scripts_dialect_conventions():
+    """Verify 0010 PostgreSQL 16 and SQLite UP scripts use clean dialect separation."""
+    pg_script = MIGRATIONS_DIR / "0010_phase10b_session_lifecycle_up_pg.sql"
+    sqlite_script = MIGRATIONS_DIR / "0010_phase10b_session_lifecycle_up_sqlite.sql"
+    assert pg_script.exists(), "0010_phase10b_session_lifecycle_up_pg.sql must exist"
+    assert sqlite_script.exists(), "0010_phase10b_session_lifecycle_up_sqlite.sql must exist"
+
+    pg_content = pg_script.read_text(encoding="utf-8")
+    assert "AUTOINCREMENT" not in pg_content, "PostgreSQL DDL must not use SQLite AUTOINCREMENT"
+    assert "datetime('now')" not in pg_content, "PostgreSQL DDL must not use SQLite datetime('now')"
+    assert "TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP" in pg_content
+    assert "BOOLEAN NOT NULL DEFAULT" in pg_content
+    assert "ON CONFLICT (id) DO NOTHING" in pg_content
+
+    sqlite_content = sqlite_script.read_text(encoding="utf-8")
+    assert "TIMESTAMPTZ" not in sqlite_content, "SQLite DDL must not use PostgreSQL TIMESTAMPTZ"
+    assert "datetime('now')" in sqlite_content
+
+
 def test_sqlite_down_scripts_omit_cascade():
     """Verify SQLite rollback scripts omit PostgreSQL-specific CASCADE clause."""
-    for version in ["0006", "0007", "0008"]:
+    for version in ["0006", "0007", "0008", "0010"]:
         matches = list(MIGRATIONS_DIR.glob(f"{version}_*_down_sqlite.sql"))
         assert len(matches) == 1, f"Missing SQLite down script for {version}"
         content = matches[0].read_text(encoding="utf-8")
@@ -38,9 +57,9 @@ def test_sqlite_down_scripts_omit_cascade():
 
 def test_pg_down_scripts_contain_cascade():
     """Verify PostgreSQL down scripts properly include CASCADE for clean foreign-key teardown."""
-    for version in ["0006", "0007", "0008", "0009"]:
-        if version == "0009":
-            matches = list(MIGRATIONS_DIR.glob("0009_*_down_pg.sql"))
+    for version in ["0006", "0007", "0008", "0009", "0010"]:
+        if version in ("0009", "0010"):
+            matches = list(MIGRATIONS_DIR.glob(f"{version}_*_down_pg.sql"))
         else:
             matches = list(MIGRATIONS_DIR.glob(f"{version}_*_down.sql"))
         assert len(matches) == 1, f"Missing PG down script for {version}"
