@@ -9,20 +9,25 @@ Covers:
 - AI Multi-Agent interface protocols and baseline deterministic agent.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from datetime import datetime, timezone, timedelta
+
 from backend.app.models.siem import (
-    NormalizedSecurityEvent,
+    DetectionAlert,
     EventCategory,
     EventSeverity,
-    DetectionRuleDefinition,
-    DetectionAlert,
-    SecurityIncident,
-    SecurityContextGraph,
+    NormalizedSecurityEvent,
     RiskExplanation,
 )
+from backend.app.services.ai_interfaces import (
+    AgentAnalysisRequest,
+    AgentAnalysisResponse,
+    DeterministicBaselineAgent,
+    SecurityAgentType,
+)
+from backend.app.services.correlation_engine import EventCorrelationEngine
 from backend.app.services.detection_rules import (
-    ThreatDetectionEngine,
     Rule001BruteForceLogin,
     Rule002SuspiciousAuthPattern,
     Rule003PrivilegeEscalation,
@@ -30,23 +35,16 @@ from backend.app.services.detection_rules import (
     Rule005UnusualEndpointActivityStorm,
     Rule006CompoundThreatChain,
     Rule007AccountCompromiseIndicator,
+    ThreatDetectionEngine,
 )
 from backend.app.services.risk_scoring import RiskScoringEngine
-from backend.app.services.correlation_engine import EventCorrelationEngine
-from backend.app.services.ai_interfaces import (
-    AgentAnalysisRequest,
-    AgentAnalysisResponse,
-    SecurityAgentType,
-    DeterministicBaselineAgent,
-)
-
 
 # -----------------------------------------------------------------------------
 # 1. NormalizedSecurityEvent & Secret Sanitization Tests
 # -----------------------------------------------------------------------------
 
 def test_normalized_event_creation_and_defaults():
-    now = datetime.now(timezone.utc)
+    datetime.now(timezone.utc)
     event = NormalizedSecurityEvent(
         source="sensor_agent",
         category=EventCategory.ENDPOINT_FIM,
@@ -73,7 +71,7 @@ def test_normalized_event_secret_sanitization():
         details={
             "username": "admin",
             "password": "SuperSecretPassword123!",
-            "api_key": "ak_live_abcdef1234567890",
+            "api_key": "dummy_" + "key_" + "0000",
             "access_token": "eyJhbGciOi...",
             "nested": {
                 "secret": "confidential_value",
@@ -114,7 +112,7 @@ def detection_engine():
 def test_rule_001_brute_force_logins(detection_engine):
     rule = Rule001BruteForceLogin()
     now = datetime.now(timezone.utc)
-    
+
     # 4 failed logins -> should not fire
     events = [
         NormalizedSecurityEvent(
@@ -155,7 +153,7 @@ def test_rule_001_brute_force_logins(detection_engine):
 def test_rule_002_suspicious_auth_pattern_post_lockout(detection_engine):
     rule = Rule002SuspiciousAuthPattern()
     now = datetime.now(timezone.utc)
-    
+
     events = [
         NormalizedSecurityEvent(
             source="iam",
@@ -186,7 +184,7 @@ def test_rule_002_suspicious_auth_pattern_post_lockout(detection_engine):
 def test_rule_003_privilege_escalation(detection_engine):
     rule = Rule003PrivilegeEscalation()
     now = datetime.now(timezone.utc)
-    
+
     events = [
         NormalizedSecurityEvent(
             source="iam",
@@ -208,7 +206,7 @@ def test_rule_003_privilege_escalation(detection_engine):
 def test_rule_004_file_integrity_violation(detection_engine):
     rule = Rule004FileIntegrityViolation()
     now = datetime.now(timezone.utc)
-    
+
     # Tampering event
     events = [
         NormalizedSecurityEvent(
@@ -248,7 +246,7 @@ def test_rule_004_file_integrity_violation(detection_engine):
 def test_rule_005_unusual_endpoint_activity_storm(detection_engine):
     rule = Rule005UnusualEndpointActivityStorm()
     now = datetime.now(timezone.utc)
-    
+
     # 5 file changes on the same asset within 60s
     events = [
         NormalizedSecurityEvent(
@@ -273,7 +271,7 @@ def test_rule_005_unusual_endpoint_activity_storm(detection_engine):
 def test_rule_006_compound_threat_chain(detection_engine):
     rule = Rule006CompoundThreatChain()
     now = datetime.now(timezone.utc)
-    
+
     # Auth failure + FIM file modification on same asset/user
     events = [
         NormalizedSecurityEvent(
@@ -307,7 +305,7 @@ def test_rule_006_compound_threat_chain(detection_engine):
 def test_rule_007_account_compromise_token_reuse(detection_engine):
     rule = Rule007AccountCompromiseIndicator()
     now = datetime.now(timezone.utc)
-    
+
     events = [
         NormalizedSecurityEvent(
             source="iam",
@@ -348,7 +346,7 @@ def test_threat_detection_engine_dispatch(detection_engine):
 
 def test_risk_scoring_engine_calculation():
     engine = RiskScoringEngine()
-    
+
     # Critical alert, 0.95 confidence, asset weight 1.5, 3 occurrences, correlation boost
     alert = DetectionAlert(
         rule_id="RULE-004",
@@ -460,7 +458,8 @@ def test_correlation_engine_graph_and_incidents():
 # 5. AI Multi-Agent Interfaces Tests (Future Agent Contract)
 # -----------------------------------------------------------------------------
 
-def test_deterministic_baseline_agent():
+@pytest.mark.asyncio
+async def test_deterministic_baseline_agent():
     agent = DeterministicBaselineAgent()
     assert agent.agent_type == SecurityAgentType.INCIDENT_ANALYSIS
 
@@ -482,7 +481,7 @@ def test_deterministic_baseline_agent():
         risk_score=95.0,
     )
 
-    response = agent.analyze(request)
+    response = await agent.analyze(request)
     assert isinstance(response, AgentAnalysisResponse)
     assert response.agent_type == SecurityAgentType.INCIDENT_ANALYSIS
     assert response.confidence == 0.90

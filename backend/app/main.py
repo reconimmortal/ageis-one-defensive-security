@@ -96,7 +96,15 @@ def create_application() -> FastAPI:
         allow_origins=settings.AEGIS_CORS_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-CSRF-Token",
+            "X-Request-ID",
+            "X-AEGIS-Client",
+            "Accept",
+            "Origin",
+        ],
     )
 
     # 3. Exception Handlers (RFC 7807 Problem Details)

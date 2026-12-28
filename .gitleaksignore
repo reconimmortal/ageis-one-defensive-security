@@ -1,0 +1,6 @@
+# Narrowly scoped Gitleaks fingerprints for confirmed synthetic dummy test fixtures
+# in historical commits (see AEGIS_ONE_SECURITY_AUDIT_REPORT.md).
+5b265f7c80ac7b40dc84ca636ec3938c5a388187:tests/unit/test_logging.py:generic-api-key:14
+5b265f7c80ac7b40dc84ca636ec3938c5a388187:tests/unit/test_siem/test_siem_engine.py:generic-api-key:76
+df52cae1bca121372110c45415d7cecabc9751f3:tests/unit/test_siem/test_siem_engine.py:generic-api-key:76
+c2b9d554bfad0d792fb7314a0ac88a84ba1666bd:tests/unit/test_logging.py:generic-api-key:14

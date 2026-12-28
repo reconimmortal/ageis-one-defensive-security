@@ -99,9 +99,18 @@ data/
 *.sqlite
 *.sqlite3
 *.db
+*.db.backup
+*.backup
+backups/
 local_storage/
 logs/
 *.log
+
+# Generated E2E / Test Artifacts
+test-results/
+frontend/test-results/
+playwright-report/
+frontend/playwright-report/
 
 # Docker / Container state
 docker-compose.override.yml

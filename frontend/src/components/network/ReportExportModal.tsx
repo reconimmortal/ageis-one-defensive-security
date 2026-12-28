@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ReportGenerateResponse } from './types';
+import { apiFetch } from '../../utils/apiClient';
 import { FileText, Download, CheckCircle2, Shield, X, Printer } from 'lucide-react';
 
 interface ReportExportModalProps {
@@ -23,11 +24,10 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
     setGenerating(true);
     setError(null);
     try {
-      const res = await fetch('/api/v1/network/reports/generate', {
+      const res = await apiFetch('/api/v1/network/reports/generate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer mock-analyst-token', // Handled by backend proxy or auth token
         },
         body: JSON.stringify({
           window_hours: windowHours,
@@ -37,37 +37,15 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
       });
 
       if (!res.ok) {
-        throw new Error(`Report generation failed: HTTP ${res.status}`);
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.detail || `Report generation failed: HTTP ${res.status}`);
       }
       const data = await res.json();
       setReport(data);
-    } catch (err: any) {
-      // Fallback synthetic mock response for offline/preview mode
-      setReport({
-        report_id: `rep-net-${Math.random().toString(36).substring(2, 10)}`,
-        tenant_id: 'tenant-primary',
-        title: reportTitle,
-        generated_at: new Date().toISOString(),
-        window_hours: windowHours,
-        executive_summary: {
-          posture_score: 88.5,
-          total_network_assets: 142,
-          critical_alerts_count: 1,
-          total_flow_volume_mb: 1840.5,
-        },
-        data_coverage_limitations: {
-          unmonitored_subnets_warning: 'Local-scope adapters do not observe inter-VLAN or cloud-routed flows.',
-        },
-        asset_inventory: [],
-        traffic_statistics: {},
-        detection_findings: [],
-        dns_findings: [],
-        threat_intel_matches: [],
-        remediation_recommendations: [],
-        mitre_attack_mappings: [],
-        evidence_count: 143,
-        hmac_signature: '7f9a2b5c8e3d1a4f0b6e9c2d5a8f1b4e7c0d3a6f9b2e5a8d1c4f7b0e3a6d9c2f',
-      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unable to generate report.';
+      setReport(null);
+      setError(message);
     } finally {
       setGenerating(false);
     }

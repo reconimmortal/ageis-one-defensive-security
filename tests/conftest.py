@@ -11,6 +11,22 @@ from backend.app.main import app
 from backend.app.services.iam_service import iam_service
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limiters():
+    """Reset rate limiter state before and after each test to prevent cross-test state bleed.
+
+    The auth_login_limiter and auth_sensitive_limiter are process-level singletons.
+    Without this fixture the accumulated request counts from earlier tests cause
+    legitimate login requests in later tests to receive HTTP 429.
+    """
+    from backend.app.core.rate_limit import auth_login_limiter, auth_sensitive_limiter
+    auth_login_limiter.reset()
+    auth_sensitive_limiter.reset()
+    yield
+    auth_login_limiter.reset()
+    auth_sensitive_limiter.reset()
+
+
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def _migrate_phase10b_test_db():
     """Ensure Phase 10.1B IAM/session tables exist in the configured test database."""

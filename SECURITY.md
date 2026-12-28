@@ -60,3 +60,19 @@ AEGIS ONE is engineered against the following defensive security benchmarks:
 - **Zero Direct Database Exposure:** Agents communicate strictly over mutual TLS (mTLS) with authenticated API gateways.
 - **Tamper-Evident Audit Logging:** Cryptographically chained log records for all security events.
 - **Mandatory Human-in-the-Loop:** Automated actions never execute destructive remediations (quarantine, kill, isolate) without human operator authorization.
+- **Production Secret Validation:** `AEGIS_SECRET_KEY` is validated at startup in `production`/`staging` — placeholder or low-entropy values cause immediate server abort.
+- **Authentication Rate Limiting:** Sliding-window rate limiter (25 req/60 s login, 15 req/60 s sensitive ops) with `Retry-After` headers protects all auth endpoints against brute-force and resource exhaustion.
+- **Explicit CORS Header Allowlist:** `Content-Security-Policy` and CORS middleware only permit a declared set of seven request headers; wildcard `allow_headers=["*"]` is prohibited.
+- **Tenant-Scoped Audit Chain Verification:** `verify_chain_integrity()` enforces global chain integrity while returning only per-tenant entry counts, preventing cross-tenant volume disclosure.
+- **In-Memory Token Handling (Frontend):** Access tokens are stored in JavaScript heap (not `localStorage` or `sessionStorage`) and refreshed via Double-Submit CSRF cookie pattern.
+
+---
+
+## 5. Known Open Security Items (as of 2026-11-25)
+
+| ID | Severity | Description | Status |
+|:---|:---:|:---|:---|
+| SEC-01 | High | Three frontend dashboards still issue unauthenticated API calls | Open — WP-2 |
+| SEC-03 | Medium | Audit and Phase 5–8 services use volatile in-memory storage | Open — WP-2 |
+| SEC-07 | Medium | Migration 0009 orchestration tables absent from dev database | Open — pending approval |
+| SEC-08 | Medium | `python-jose` has known CVEs; migration to `PyJWT` pending | Open — WP-2 |

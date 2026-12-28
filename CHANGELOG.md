@@ -22,6 +22,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [0.1.0-alpha.10] - 2026-11-25 — Security Hardening WP-1
+
+### Security Fixes (Findings SEC-01 through SEC-06)
+
+- **SEC-02 — Production secret validation** (`backend/app/core/config.py`): Added Pydantic `model_validator` that rejects placeholder (`replace-with-*`) or low-entropy (< 16 unique chars) `AEGIS_SECRET_KEY` values in `production` and `staging` environments. Server will not start with insecure defaults.
+- **SEC-04 — Authentication rate limiting** (`backend/app/core/rate_limit.py` — new): Introduced `SlidingWindowRateLimiter`: thread-safe, memory-bounded (10,000-key eviction cap) sliding window limiter with `Retry-After` support. Singleton instances: `auth_login_limiter` (25 req/60 s), `auth_sensitive_limiter` (15 req/60 s). Wired as FastAPI dependencies to `POST /auth/login`, `/auth/refresh`, `/auth/password-reset/request`, and `/auth/password-reset/confirm` (`backend/app/api/v1/endpoints/auth.py`).
+- **SEC-05 — CORS explicit header allowlist** (`backend/app/main.py`): Replaced wildcard `allow_headers=["*"]` with an explicit seven-header allowlist: `Authorization`, `Content-Type`, `X-CSRF-Token`, `X-Request-ID`, `X-AEGIS-Client`, `Accept`, `Origin`.
+- **SEC-06 — Audit chain tenant isolation** (`backend/app/audit/service.py`, `backend/app/api/v1/endpoints/admin.py`): `verify_chain_integrity()` accepts optional `organization_id` parameter. Full chain linkage is always verified globally; return value reports only the requesting tenant's entry count, preventing cross-tenant volume disclosure. Admin API endpoint wired to pass `tenant_filter` to the new parameter.
+- **SEC-01 (partial) — Frontend authenticated API calls** (`frontend/src/utils/apiClient.ts` — new, `frontend/src/components/network/ReportExportModal.tsx`): Introduced `apiFetch()` utility with in-memory access-token storage, automatic `Authorization: Bearer` header injection, and silent one-time 401-refresh retry using Double-Submit CSRF cookie pattern. `ReportExportModal.tsx` migrated from hardcoded `Bearer mock-analyst-token` to `apiFetch()`.
+
+### Infrastructure & Test Fixes
+
+- **`errors.py` passthrough** (`backend/app/core/errors.py`): `http_exception_handler` now forwards exception headers (including `Retry-After`) to the HTTP response. `aegis_exception_handler` correctly omits headers passthrough (no `headers` attribute on `AegisException`).
+- **Rate-limiter test isolation** (`tests/conftest.py`): Added `autouse` synchronous fixture `reset_rate_limiters` that calls `auth_login_limiter.reset()` and `auth_sensitive_limiter.reset()` before and after every test, preventing singleton state from bleeding across test cases.
+- **Regression tests** (`tests/unit/test_security_hardening.py` — new): 5 targeted tests covering SEC-02, SEC-04 (unit + integration), SEC-05, and SEC-06.
+
+### Test Results (after hardening)
+
+- **362 passed, 2 skipped, 0 failed, 0 errors** (baseline was 357 passed, 2 skipped before this work package).
+
+### Deferred / Open Findings
+
+- **SEC-01 (remaining)**: `SiemDashboard.tsx`, `NetworkDashboard.tsx`, `OrchestrationDashboard.tsx` still use unauthenticated fetch calls. Requires frontend `npm install` environment and dedicated WP-2.
+- **SEC-03**: `AuditService` and Phase 5–8 services use volatile in-memory storage; requires DB persistence work (WP-2).
+- **SEC-07**: Migration `0009` orchestration tables missing from `aegis_one_dev.db`; requires explicit operator migration approval.
+- **SEC-08**: `python-jose` library has known CVEs; migration to `PyJWT` deferred pending compatibility analysis.
+
+---
+
 ## [0.1.0-alpha.9] - 2026-11-25
 
 ### Added

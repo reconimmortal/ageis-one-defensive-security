@@ -5,7 +5,7 @@ Never stores or logs raw secrets.
 """
 
 from typing import Any, Dict, List, Optional
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -85,6 +85,17 @@ class Settings(BaseSettings):
         if len(v.get_secret_value()) < 64:
             raise ValueError("AEGIS_SECRET_KEY must be at least 64 characters long for cryptographic security.")
         return v
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        """Reject placeholder default secrets in non-development environments."""
+        if self.AEGIS_ENV.lower() in {"production", "staging"}:
+            secret_val = self.AEGIS_SECRET_KEY.get_secret_value()
+            if secret_val.startswith("replace-with-") or len(set(secret_val)) < 16:
+                raise ValueError(
+                    "AEGIS_SECRET_KEY must be replaced with a high-entropy secret in staging/production."
+                )
+        return self
 
     @property
     def database_url(self) -> str:

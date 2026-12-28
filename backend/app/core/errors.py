@@ -89,7 +89,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         detail=str(exc.detail),
         error_code=error_code,
     )
-    return JSONResponse(status_code=exc.status_code, content=body)
+    return JSONResponse(status_code=exc.status_code, content=body, headers=exc.headers)
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

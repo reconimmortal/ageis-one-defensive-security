@@ -4,18 +4,22 @@ Implements persistent tenant-validated login, admin/invite-controlled registrati
 logout with session/token revocation, HttpOnly cookie + CSRF refresh rotation,
 password reset with full session revocation, and user session management.
 """
+
 from __future__ import annotations
 
 import hmac
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 
 from backend.app.core.config import settings
+from backend.app.core.errors import create_problem_details
+from backend.app.core.rate_limit import rate_limit_auth_login, rate_limit_auth_sensitive
 from backend.app.core.rbac import PermissionCode, RoleName, get_permissions_for_roles
 from backend.app.core.security import TokenPayload, decode_access_token
 from backend.app.services.iam_service import iam_service
@@ -25,11 +29,13 @@ security_bearer = HTTPBearer(auto_error=False)
 
 REFRESH_COOKIE_NAME = "aegis_refresh_token"
 CSRF_COOKIE_NAME = "aegis_csrf"
-REFRESH_COOKIE_PATH = "/api/v1/auth/refresh"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
+CSRF_COOKIE_PATH = "/"
 API_CLIENT_TYPES = {"api", "cli", "sensor"}
 
 
 # --- Request & Response Schemas ---
+
 
 class LoginRequest(BaseModel):
     email: EmailStr = Field(description="Operator login email")
@@ -88,6 +94,16 @@ class StatusResponse(BaseModel):
     message: str
 
 
+class SessionRecoveryRevokeRequest(BaseModel):
+    challenge_token: str = Field(min_length=16, description="Single-use recovery challenge token")
+    session_id: str = Field(min_length=1, description="Explicitly selected session ID to revoke")
+
+
+class SessionRecoveryRevokeResponse(BaseModel):
+    message: str
+    revoked_session_id: str
+
+
 class UserProfileResponse(BaseModel):
     id: str
     tenant_id: str
@@ -105,6 +121,7 @@ class SessionSummary(BaseModel):
     expires_at: datetime
     ip_address: Optional[str] = None
     user_agent: Optional[str] = None
+    is_current: bool = False
 
 
 class SessionListResponse(BaseModel):
@@ -119,9 +136,15 @@ def _resolve_client_type(request: Request) -> str:
     return "browser"
 
 
-def _set_refresh_cookies(response: Response, refresh_token: str, csrf_token: str) -> None:
+def _set_refresh_cookies(
+    response: Response,
+    refresh_token: str,
+    csrf_token: str,
+    expires_at: Optional[datetime] = None,
+) -> None:
     is_prod = settings.AEGIS_ENV == "production"
     max_age = settings.AEGIS_REFRESH_TOKEN_EXPIRE_DAYS * 86400
+    cookie_expires = expires_at or (datetime.now(timezone.utc) + timedelta(seconds=max_age))
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
@@ -130,6 +153,7 @@ def _set_refresh_cookies(response: Response, refresh_token: str, csrf_token: str
         samesite="strict",
         path=REFRESH_COOKIE_PATH,
         max_age=max_age,
+        expires=cookie_expires,
     )
     response.set_cookie(
         key=CSRF_COOKIE_NAME,
@@ -137,17 +161,19 @@ def _set_refresh_cookies(response: Response, refresh_token: str, csrf_token: str
         httponly=False,
         secure=is_prod,
         samesite="strict",
-        path=REFRESH_COOKIE_PATH,
+        path=CSRF_COOKIE_PATH,
         max_age=max_age,
+        expires=cookie_expires,
     )
 
 
 def _clear_refresh_cookies(response: Response) -> None:
     response.delete_cookie(key=REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH)
-    response.delete_cookie(key=CSRF_COOKIE_NAME, path=REFRESH_COOKIE_PATH)
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path=CSRF_COOKIE_PATH)
 
 
 # --- Authentication Dependency ---
+
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security_bearer),
@@ -182,17 +208,20 @@ async def get_current_user(
 
 # --- API Routes ---
 
+
 @router.post(
     "/login",
     response_model=TokenResponse,
     summary="Authenticate Operator",
     tags=["Authentication"],
+    dependencies=[Depends(rate_limit_auth_login)],
 )
-async def login(payload: LoginRequest, request: Request, response: Response) -> TokenResponse:
+async def login(payload: LoginRequest, request: Request, response: Response) -> TokenResponse | JSONResponse:
     """Verify credentials, enforce active tenant & atomic session cap, and issue tokens."""
     client_ip = request.client.host if request.client else "127.0.0.1"
     user_agent = request.headers.get("User-Agent")
     client_type = _resolve_client_type(request)
+    existing_refresh = request.cookies.get(REFRESH_COOKIE_NAME) if client_type == "browser" else None
 
     success, msg, tokens = await iam_service.authenticate_user(
         email=payload.email,
@@ -200,13 +229,20 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
         ip_address=client_ip,
         user_agent=user_agent,
         client_type=client_type,
+        existing_refresh_token=existing_refresh,
     )
 
     if not success or not tokens:
         if tokens and tokens.get("error_code") == "SESSION_LIMIT_REACHED":
-            raise HTTPException(
+            return JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=msg,
+                content={
+                    "detail": msg,
+                    "error_code": "SESSION_LIMIT_REACHED",
+                    "recovery_challenge_token": tokens.get("recovery_challenge_token"),
+                    "recovery_expires_at": tokens.get("recovery_expires_at"),
+                    "eligible_sessions": tokens.get("eligible_sessions", []),
+                },
             )
         if "locked" in msg.lower() or "suspended" in msg.lower():
             raise HTTPException(
@@ -227,7 +263,8 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
     permissions = sorted(list(get_permissions_for_roles(roles)))
 
     if client_type == "browser":
-        _set_refresh_cookies(response, tokens["refresh_token"], tokens["csrf_token"])
+        expires_at = datetime.fromisoformat(tokens["expires_at"]) if tokens.get("expires_at") else None
+        _set_refresh_cookies(response, tokens["refresh_token"], tokens["csrf_token"], expires_at=expires_at)
         refresh_out: Optional[str] = None
         in_cookie = True
     else:
@@ -238,7 +275,7 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
         access_token=tokens["access_token"],
         refresh_token=refresh_out,
         refresh_token_in_cookie=in_cookie,
-        token_type="bearer",
+        token_type="bearer",  # nosec B106 - OAuth2 RFC 6750 standard token type identifier, not a secret  # noqa: S106
         expires_in_minutes=settings.AEGIS_ACCESS_TOKEN_EXPIRE_MINUTES,
         user_id=tokens["user_id"],
         tenant_id=tokens["tenant_id"],
@@ -269,7 +306,12 @@ async def register(
             invite_token=payload.invite_token,
         )
     else:
-        caller = await get_current_user(credentials)  # type: ignore[arg-type]
+        if credentials is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Not authenticated",
+            )
+        caller = await get_current_user(credentials)
         caller_perms = get_permissions_for_roles(caller.roles)
         if PermissionCode.USERS_MANAGE not in caller_perms:
             raise HTTPException(
@@ -336,6 +378,7 @@ async def logout(
     response_model=RefreshResponse,
     summary="Rotate Refresh Token",
     tags=["Authentication"],
+    dependencies=[Depends(rate_limit_auth_sensitive)],
 )
 async def refresh_token_route(
     request: Request,
@@ -378,6 +421,21 @@ async def refresh_token_route(
     )
 
     if not success or not tokens:
+        if client_type == "browser":
+            problem = create_problem_details(
+                request=request,
+                title=msg,
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=msg,
+                error_code="UNAUTHORIZED",
+            )
+            err_response = JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content=problem,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            _clear_refresh_cookies(err_response)
+            return err_response  # type: ignore[return-value]
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=msg,
@@ -385,7 +443,8 @@ async def refresh_token_route(
         )
 
     if tokens.get("client_type") == "browser":
-        _set_refresh_cookies(response, tokens["refresh_token"], tokens["csrf_token"])
+        expires_at = datetime.fromisoformat(tokens["expires_at"]) if tokens.get("expires_at") else None
+        _set_refresh_cookies(response, tokens["refresh_token"], tokens["csrf_token"], expires_at=expires_at)
         refresh_out: Optional[str] = None
         in_cookie = True
     else:
@@ -396,7 +455,7 @@ async def refresh_token_route(
         access_token=tokens["access_token"],
         refresh_token=refresh_out,
         refresh_token_in_cookie=in_cookie,
-        token_type="bearer",
+        token_type="bearer",  # nosec B106 - OAuth2 RFC 6750 standard token type identifier, not a secret  # noqa: S106
     )
 
 
@@ -405,6 +464,7 @@ async def refresh_token_route(
     response_model=StatusResponse,
     summary="Request Password Reset Token",
     tags=["Authentication"],
+    dependencies=[Depends(rate_limit_auth_sensitive)],
 )
 async def request_password_reset(payload: PasswordResetRequest, request: Request) -> StatusResponse:
     """Request a password reset token. Resists user enumeration by returning a constant response."""
@@ -420,10 +480,9 @@ async def request_password_reset(payload: PasswordResetRequest, request: Request
     response_model=StatusResponse,
     summary="Confirm Password Reset",
     tags=["Authentication"],
+    dependencies=[Depends(rate_limit_auth_sensitive)],
 )
-async def confirm_password_reset(
-    payload: PasswordResetConfirmRequest, request: Request
-) -> StatusResponse:
+async def confirm_password_reset(payload: PasswordResetConfirmRequest, request: Request) -> StatusResponse:
     """Consume single-use password reset token, update password, and revoke all user sessions."""
     client_ip = request.client.host if request.client else "127.0.0.1"
     success, msg = await iam_service.confirm_password_reset(
@@ -483,6 +542,7 @@ async def list_my_sessions(
             expires_at=s.expires_at,
             ip_address=s.ip_address,
             user_agent=s.user_agent,
+            is_current=(s.session_id == current_user.session_id),
         )
         for s in sessions
     ]
@@ -497,6 +557,7 @@ async def list_my_sessions(
 )
 async def revoke_my_session(
     session_id: str,
+    response: Response,
     current_user: TokenPayload = Depends(get_current_user),
 ) -> StatusResponse:
     """Revoke a specific session owned by the caller (or any tenant session by Tenant Admin)."""
@@ -510,4 +571,32 @@ async def revoke_my_session(
     )
     if not ok:
         raise HTTPException(status_code=code, detail=msg)
+    if session_id == current_user.session_id:
+        _clear_refresh_cookies(response)
     return StatusResponse(message=msg)
+
+
+@router.post(
+    "/session-recovery/revoke",
+    response_model=SessionRecoveryRevokeResponse,
+    summary="Revoke Single Session via Recovery Challenge",
+    tags=["Authentication"],
+    dependencies=[Depends(rate_limit_auth_sensitive)],
+)
+async def revoke_session_via_recovery(
+    payload: SessionRecoveryRevokeRequest,
+    request: Request,
+) -> SessionRecoveryRevokeResponse:
+    """Atomically consume a single-use recovery challenge and revoke one owned session."""
+    ip_address = request.client.host if request.client else None
+    ok, code, msg = await iam_service.consume_recovery_challenge_and_revoke_session(
+        challenge_token=payload.challenge_token,
+        session_id=payload.session_id,
+        ip_address=ip_address,
+    )
+    if not ok:
+        raise HTTPException(status_code=code, detail=msg)
+    return SessionRecoveryRevokeResponse(
+        message=msg,
+        revoked_session_id=payload.session_id,
+    )

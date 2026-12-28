@@ -50,7 +50,7 @@ async def get_audit_logs(
     """Retrieve audit ledger entries scoped to the authenticated caller's tenant."""
     # Enforce tenant isolation: Platform Owner can view all or tenant-filtered; other roles strictly tenant-scoped
     tenant_filter = current_user.tenant_id if current_user.tenant_id != "system" else None
-    entries = audit_service.get_entries(organization_id=current_user.tenant_id)
+    entries = audit_service.get_entries(organization_id=tenant_filter)
     return AuditLogResponse(total_entries=len(entries), entries=entries)
 
 
@@ -64,7 +64,8 @@ async def verify_audit_chain(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.AUDIT_READ)),
 ) -> ChainVerificationResponse:
     """Verify cryptographic HMAC SHA-256 chain. Detects unauthorized insertion, modification, or deletion."""
-    is_valid, msg, count = audit_service.verify_chain_integrity()
+    tenant_filter = current_user.tenant_id if current_user.tenant_id != "system" else None
+    is_valid, msg, count = audit_service.verify_chain_integrity(organization_id=tenant_filter)
     return ChainVerificationResponse(
         is_valid=is_valid,
         message=msg,

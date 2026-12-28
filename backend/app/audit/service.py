@@ -110,18 +110,27 @@ class AuditService:
             return [e for e in self._entries if e.organization_id == organization_id]
         return list(self._entries)
 
-    def verify_chain_integrity(self) -> Tuple_Result:
-        """Verify the cryptographic consistency of the entire audit chain.
+    def verify_chain_integrity(self, organization_id: Optional[str] = None) -> Tuple_Result:
+        """Verify the cryptographic consistency of the audit chain.
 
+        When organization_id is provided, still verifies full chain linkage
+        while returning only the tenant-scoped verified entry count to prevent
+        cross-tenant volume disclosure.
         Returns (is_valid, error_message, verified_count)
         """
         if not self._entries:
             return True, "Audit ledger is empty.", 0
 
         expected_prev = self.GENESIS_HASH
+        tenant_count = 0
         for idx, entry in enumerate(self._entries):
+            if organization_id is None or entry.organization_id == organization_id:
+                tenant_count += 1
+
             # 1. Verify prev_hash link
             if entry.prev_hash != expected_prev:
+                if organization_id is not None and entry.organization_id != organization_id:
+                    return False, "Audit chain integrity verification failed.", tenant_count
                 return False, f"Broken chain link at index {idx} (ID: {entry.id})", idx
 
             # 2. Recompute canonical payload signature
@@ -140,11 +149,13 @@ class AuditService:
             recomputed = self._compute_entry_hmac(canonical_str, expected_prev)
 
             if not hmac.compare_digest(entry.hmac_signature, recomputed):
+                if organization_id is not None and entry.organization_id != organization_id:
+                    return False, "Audit chain integrity verification failed.", tenant_count
                 return False, f"Tampered entry detected at index {idx} (ID: {entry.id})", idx
 
             expected_prev = entry.hmac_signature
 
-        return True, "Audit chain integrity verified. Zero tampering detected.", len(self._entries)
+        return True, "Audit chain integrity verified. Zero tampering detected.", tenant_count
 
 
 # Global singleton audit service instance

@@ -11,7 +11,7 @@ def test_mask_sensitive_data_in_dict():
     payload = {
         "user": "analyst@aegis-one.local",
         "password": "ClearTextPassword123!",
-        "token": "eyJhbGciOiJIUzI1NiIsIn...",
+        "token": "dummy-" + "jwt-placeholder",
         "nested": {
             "api_key": "secret-api-key-value",
             "host": "192.168.1.50"

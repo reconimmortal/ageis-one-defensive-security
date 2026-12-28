@@ -11,13 +11,17 @@ Coordinates:
 """
 
 import ipaddress
+import json
 import logging
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from backend.app.audit.service import audit_service
+from backend.app.db.sqlite_persistence import extract_sqlite_path, open_sqlite_if_ready
 from backend.app.models.siem import NormalizedSecurityEvent
 from backend.app.models.threat_intel import (
     IndicatorType,
@@ -41,7 +45,7 @@ INJECTION_PATTERNS = [
 class ThreatIntelligenceService:
     """Enterprise Threat Intelligence lifecycle, matching, and provenance service."""
 
-    def __init__(self):
+    def __init__(self, db_url: Optional[str] = None):
         # tenant_id -> Dict[source_id, ThreatFeedSource]
         self._sources_by_tenant: Dict[str, Dict[str, ThreatFeedSource]] = {}
         # tenant_id -> Dict[indicator_id, IoCIndicator]
@@ -50,8 +54,191 @@ class ThreatIntelligenceService:
         self._lookup_by_tenant: Dict[str, Dict[Tuple[str, str], str]] = {}
         # Global matches cache: tenant_id -> List[IoCMatchResult]
         self._matches_by_tenant: Dict[str, List[IoCMatchResult]] = {}
+        self._sqlite_path: Optional[str] = extract_sqlite_path(db_url)
 
         self._seed_default_sources()
+
+    def configure_persistence(self, db_url: Optional[str]) -> None:
+        """Configure SQLite file-backed persistence for Threat Intel tables (0007)."""
+        self._sqlite_path = extract_sqlite_path(db_url)
+
+    def load_from_db(self) -> int:
+        """Load persisted Threat Intel sources and indicators from SQLite."""
+        loaded = 0
+        with open_sqlite_if_ready(self._sqlite_path, "threat_intel_sources") as conn:
+            if conn is None:
+                return 0
+            for row in conn.execute(
+                "SELECT source_id, name, source_type, url, confidence_weight, is_active, tenant_id "
+                "FROM threat_intel_sources ORDER BY created_at ASC"
+            ).fetchall():
+                src = ThreatFeedSource(
+                    source_id=row[0],
+                    name=row[1],
+                    source_type=row[2],
+                    url=row[3],
+                    confidence_weight=row[4],
+                    is_active=bool(row[5]),
+                    tenant_id=row[6],
+                )
+                self._sources_by_tenant.setdefault(src.tenant_id, {})[src.source_id] = src
+                loaded += 1
+
+            for row in conn.execute(
+                "SELECT indicator_id, indicator_type, value, confidence, threat_actor, malware_family, "
+                "mitre_attack_techniques, source_id, source_name, tenant_id, valid_from, valid_until, "
+                "is_revoked, description FROM threat_intel_indicators ORDER BY created_at ASC"
+            ).fetchall():
+                ind = IoCIndicator(
+                    indicator_id=row[0],
+                    indicator_type=IndicatorType(row[1]),
+                    value=row[2],
+                    confidence=row[3],
+                    threat_actor=row[4],
+                    malware_family=row[5],
+                    mitre_attack_techniques=json.loads(row[6] or "[]"),
+                    source_id=row[7],
+                    source_name=row[8],
+                    tenant_id=row[9],
+                    valid_from=row[10],
+                    valid_until=row[11],
+                    is_revoked=bool(row[12]),
+                    description=row[13],
+                )
+                self._indicators_by_tenant.setdefault(ind.tenant_id, {})[ind.indicator_id] = ind
+                self._lookup_by_tenant.setdefault(ind.tenant_id, {})[(ind.indicator_type.value, ind.value)] = (
+                    ind.indicator_id
+                )
+                loaded += 1
+        return loaded
+
+    async def aload_from_db(self, engine: AsyncEngine) -> int:
+        """Configure persistence from an async SQLAlchemy engine and load Threat Intel state."""
+        self.configure_persistence(engine.url.render_as_string(hide_password=False))
+        if engine.dialect.name != "postgresql":
+            return self.load_from_db()
+
+        from sqlalchemy import text
+
+        loaded = 0
+        try:
+            async with engine.connect() as conn:
+                src_rows = (
+                    await conn.execute(
+                        text(
+                            "SELECT source_id, name, source_type, url, confidence_weight, is_active, tenant_id "
+                            "FROM threat_intel_sources ORDER BY created_at ASC"
+                        )
+                    )
+                ).fetchall()
+                for row in src_rows:
+                    src = ThreatFeedSource(
+                        source_id=row[0],
+                        name=row[1],
+                        source_type=row[2],
+                        url=row[3],
+                        confidence_weight=row[4],
+                        is_active=bool(row[5]),
+                        tenant_id=row[6],
+                    )
+                    self._sources_by_tenant.setdefault(src.tenant_id, {})[src.source_id] = src
+                    loaded += 1
+
+                ind_rows = (
+                    await conn.execute(
+                        text(
+                            "SELECT indicator_id, indicator_type, value, confidence, threat_actor, malware_family, "
+                            "mitre_attack_techniques, source_id, source_name, tenant_id, valid_from, valid_until, "
+                            "is_revoked, description FROM threat_intel_indicators ORDER BY created_at ASC"
+                        )
+                    )
+                ).fetchall()
+                for row in ind_rows:
+                    mitre_raw = row[6]
+                    mitre_list = json.loads(mitre_raw) if isinstance(mitre_raw, str) else (mitre_raw or [])
+                    raw_ind_type = str(row[1] or "").strip().upper()
+                    if raw_ind_type in {"IP_ADDRESS", "IPV4", "IPV6"}:
+                        raw_ind_type = "IP"
+                    try:
+                        ind_type = IndicatorType(raw_ind_type)
+                    except ValueError:
+                        logger.warning(f"ThreatIntel PG load skipped unsupported indicator_type={row[1]!r} id={row[0]}")
+                        continue
+                    ind = IoCIndicator(
+                        indicator_id=row[0],
+                        indicator_type=ind_type,
+                        value=row[2],
+                        confidence=row[3],
+                        threat_actor=row[4],
+                        malware_family=row[5],
+                        mitre_attack_techniques=mitre_list,
+                        source_id=row[7],
+                        source_name=row[8],
+                        tenant_id=row[9],
+                        valid_from=row[10],
+                        valid_until=row[11],
+                        is_revoked=bool(row[12]),
+                        description=row[13],
+                    )
+                    self._indicators_by_tenant.setdefault(ind.tenant_id, {})[ind.indicator_id] = ind
+                    self._lookup_by_tenant.setdefault(ind.tenant_id, {})[(ind.indicator_type.value, ind.value)] = (
+                        ind.indicator_id
+                    )
+                    loaded += 1
+        except Exception as exc:
+            logger.warning(f"ThreatIntel PG load skipped: {exc}")
+        return loaded
+
+    def _persist_source(self, source: ThreatFeedSource) -> None:
+        with open_sqlite_if_ready(self._sqlite_path, "threat_intel_sources") as conn:
+            if conn is None:
+                return
+            conn.execute(
+                "INSERT OR IGNORE INTO threat_intel_sources "
+                "(source_id, name, source_type, url, confidence_weight, is_active, tenant_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    source.source_id,
+                    source.name,
+                    source.source_type,
+                    source.url,
+                    source.confidence_weight,
+                    1 if source.is_active else 0,
+                    source.tenant_id,
+                ),
+            )
+            conn.commit()
+
+    def _persist_indicator(self, ind: IoCIndicator) -> None:
+        with open_sqlite_if_ready(self._sqlite_path, "threat_intel_indicators") as conn:
+            if conn is None:
+                return
+            conn.execute(
+                "INSERT INTO threat_intel_indicators "
+                "(indicator_id, indicator_type, value, confidence, threat_actor, malware_family, "
+                "mitre_attack_techniques, source_id, source_name, tenant_id, valid_from, valid_until, "
+                "is_revoked, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(indicator_id) DO UPDATE SET is_revoked=excluded.is_revoked",
+                (
+                    ind.indicator_id,
+                    ind.indicator_type.value,
+                    ind.value,
+                    ind.confidence,
+                    ind.threat_actor,
+                    ind.malware_family,
+                    json.dumps(ind.mitre_attack_techniques),
+                    ind.source_id,
+                    ind.source_name,
+                    ind.tenant_id,
+                    ind.valid_from if isinstance(ind.valid_from, str) else ind.valid_from.isoformat(),
+                    ind.valid_until
+                    if (ind.valid_until is None or isinstance(ind.valid_until, str))
+                    else ind.valid_until.isoformat(),
+                    1 if ind.is_revoked else 0,
+                    ind.description,
+                ),
+            )
+            conn.commit()
 
     def _seed_default_sources(self):
         """Seed default system threat intelligence sources."""
@@ -98,6 +285,7 @@ class ThreatIntelligenceService:
             tenant_id=tenant_id,
         )
         self._sources_by_tenant.setdefault(tenant_id, {})[source.source_id] = source
+        self._persist_source(source)
         return source
 
     def list_sources(self, tenant_id: str = "system") -> List[ThreatFeedSource]:
@@ -193,6 +381,7 @@ class ThreatIntelligenceService:
             tenant_indicators[indicator.indicator_id] = indicator
             lookup_key = (indicator.indicator_type.value, indicator.value)
             tenant_lookup[lookup_key] = indicator.indicator_id
+            self._persist_indicator(indicator)
             ingested_ids.append(indicator.indicator_id)
             accepted += 1
 
@@ -241,9 +430,13 @@ class ThreatIntelligenceService:
             elif ref_clean.startswith("ip:"):
                 candidate_values.append((IndicatorType.IP, ref_clean.split(":", 1)[1], "evidence_references.ip"))
             elif ref_clean.startswith("domain:"):
-                candidate_values.append((IndicatorType.DOMAIN, ref_clean.split(":", 1)[1], "evidence_references.domain"))
+                candidate_values.append(
+                    (IndicatorType.DOMAIN, ref_clean.split(":", 1)[1], "evidence_references.domain")
+                )
             elif ref_clean.startswith("cve:"):
-                candidate_values.append((IndicatorType.CVE, ref_clean.split(":", 1)[1].upper(), "evidence_references.cve"))
+                candidate_values.append(
+                    (IndicatorType.CVE, ref_clean.split(":", 1)[1].upper(), "evidence_references.cve")
+                )
 
         # Check details dict
         if isinstance(event.details, dict):
@@ -269,7 +462,9 @@ class ThreatIntelligenceService:
                     indicator = tenant_indicators.get(ind_id)
                     if indicator and indicator.is_currently_valid:
                         decayed_conf = indicator.calculate_decayed_confidence()
-                        technique = indicator.mitre_attack_techniques[0] if indicator.mitre_attack_techniques else "T1071"
+                        technique = (
+                            indicator.mitre_attack_techniques[0] if indicator.mitre_attack_techniques else "T1071"
+                        )
                         match = IoCMatchResult(
                             indicator_id=indicator.indicator_id,
                             indicator_type=indicator.indicator_type,

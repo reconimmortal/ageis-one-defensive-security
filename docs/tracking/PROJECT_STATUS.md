@@ -2,9 +2,9 @@
 
 > **Canonical Tracking Document.** Mirrored with [`docs/tracking/PROJECT_STATUS.md`](file:///C:/Users/acer/OneDrive/Attachments/AGEIS_ONE/docs/tracking/PROJECT_STATUS.md).
 
-**Current Phase:** Phase 10.1B — Persistent IAM, Session Lifecycle & Tenant Isolation (In Progress — Gates 1–8 Closed; PostgreSQL 16 Verification Deferred)
-**Status Date:** 2026-11-25
-**Project Phase Status:** Phase 10.1B Gates 1–8 Complete on SQLite (`357 passed, 2 skipped, 0 failed/errors/warnings`); Live PostgreSQL 16 Verification UNVERIFIED / DEFERRED
+**Current Phase:** Phase 11 — Release-Readiness Closeout (Local Backend/Frontend & Disposable PG16 Rehearsal Passed; Remote GitHub Actions Run Pending Push)
+**Status Date:** 2026-12-02
+**Project Phase Status:** Backend `599 passed, 4 skipped` (SQLite/in-memory) + Disposable PG16 `0009`–`0023` & RLS (`2 passed`); Frontend ESLint & Vite build (`exit 0`); `.github/workflows/ci.yml` added locally (not yet pushed)
 **Workspace Path:** `C:\Users\acer\OneDrive\Attachments\AGEIS_ONE`
 **Overall Six-Pillar Engineering Readiness Index (ERI):** `91.00%`
 **Phase 9 Functional Scope Readiness:** `100.00%` *(All Phase 9 Milestones 9.1–9.9 Implemented and Verified)*
@@ -44,6 +44,23 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
 ---
 
 ## 3. Task Execution Audit Log
+
+### Task [TASK-SEC-WP1]: Security Hardening Work Package 1 (SEC-01 through SEC-06)
+- **Completed:** 2026-11-25 | **Status:** `IMPLEMENTED & TESTED` | Security Remediation
+- **Description:** Addressed 5 of 8 verified security findings from the full defensive security assessment. Findings fixed: SEC-02 (production secret validation), SEC-04 (auth rate limiting), SEC-05 (CORS header allowlist), SEC-06 (audit chain tenant isolation), SEC-01 partial (frontend API client auth utility + ReportExportModal). Findings deferred: SEC-01 remaining (3 dashboards), SEC-03 (volatile persistence), SEC-07 (migration 0009), SEC-08 (python-jose CVE). Added 5 new regression tests. Test suite: **362 passed, 2 skipped, 0 failed, 0 errors**.
+- **Files Created:**
+  - `backend/app/core/rate_limit.py` — sliding-window rate limiter singleton
+  - `frontend/src/utils/apiClient.ts` — in-memory token + apiFetch utility
+  - `tests/unit/test_security_hardening.py` — 5 security regression tests
+- **Files Modified:**
+  - `backend/app/core/config.py` — production secret key validator
+  - `backend/app/core/errors.py` — Retry-After header passthrough; aegis_exception_handler fix
+  - `backend/app/main.py` — CORS explicit header allowlist
+  - `backend/app/api/v1/endpoints/auth.py` — rate-limit dependencies on login/refresh/reset endpoints
+  - `backend/app/audit/service.py` — tenant-scoped verify_chain_integrity()
+  - `backend/app/api/v1/endpoints/admin.py` — audit chain endpoint tenant filter
+  - `frontend/src/components/network/ReportExportModal.tsx` — apiFetch migration
+  - `tests/conftest.py` — autouse rate-limiter reset fixture
 
 ### Task [TASK-010]: Phase 8 Milestone 8.6 Network Security Dashboard, Reporting & Final Integration
 - **Completed:** 2026-11-25 | **Status:** `IMPLEMENTED & TESTED` | Milestone 8.6
@@ -142,7 +159,8 @@ $$\text{ERI} = \sum_{i=1}^{6} (W_i \times C_i)$$
 
 ### 5.2 Verified Test Results (SQLite / `aiosqlite`)
 - **Focused Remediation Run:** `42 passed, 0 failed, 0 errors, 0 skipped, 0 warnings`.
-- **Full Suite (`pytest tests/ -v --tb=short`):** `359 collected, 357 passed, 0 failed, 0 errors, 2 skipped, 0 warnings` (the 2 skipped tests are pre-existing Windows/platform skips in `tests/unit/test_sensor/test_fim_core.py`).
+- **Historical Phase 10.1B Full Suite (`pytest tests/ -v --tb=short`):** `404 passed, 2 skipped, 0 failed, 0 errors` (the 2 skipped tests are pre-existing Windows/platform skips in `tests/unit/test_sensor/test_fim_core.py`).
+  *(Includes 357 baseline + 7 security/reliability regression tests + 40 cross-module integration tests.)*
 
 ### 5.3 PostgreSQL 16 Verification Status — UNVERIFIED / DEFERRED
 Static SQL dialect checks (`test_phase10_pg_syntax_validation.py`) do **not** constitute runtime verification. PostgreSQL support is **not** runtime-verified; the following remain **UNVERIFIED / DEFERRED**:
