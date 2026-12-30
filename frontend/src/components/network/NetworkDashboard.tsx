@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../../utils/apiClient';
 import {
   NetworkDashboardOverview,
   NetworkThreatMonitoring,
@@ -19,11 +20,15 @@ import {
   FileText,
   RefreshCw,
   Clock,
-  Layers,
-  AlertTriangle,
 } from 'lucide-react';
+import {
+  AuthRequiredState,
+  DemoModeBanner,
+  ErrorState,
+  LoadingState,
+} from '../common/StateBanner';
 
-export default function NetworkDashboard() {
+export default function NetworkDashboard({ onOpenLogin }: { onOpenLogin?: () => void }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'threats' | 'investigation' | 'health'>('overview');
   const [windowFilter, setWindowFilter] = useState<'24h' | '7d' | '30d'>('24h');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -36,90 +41,92 @@ export default function NetworkDashboard() {
   const [investigation, setInvestigation] = useState<NetworkInvestigation | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchAllData();
-  }, [windowFilter]);
+  const loadDemoData = useCallback(() => {
+    setOverview(getMockOverview(windowFilter));
+    setThreats(getMockThreats());
+    setHealth(getMockHealth());
+    const mockAssets = getMockAssets();
+    setAssets(mockAssets);
+    if (mockAssets.length > 0 && !selectedAssetId) {
+      setSelectedAssetId(mockAssets[0].asset_id);
+      setInvestigation(getMockInvestigation(mockAssets[0].asset_id));
+    }
+    setLoading(false);
+  }, [windowFilter, selectedAssetId]);
 
-  const fetchAllData = async () => {
+  const fetchInvestigation = useCallback(async (assetId: string) => {
+    setSelectedAssetId(assetId);
+    if (demoMode) {
+      setInvestigation(getMockInvestigation(assetId));
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/v1/network/dashboard/investigation/${assetId}`);
+      if (res.ok) {
+        setInvestigation(await res.json());
+      } else {
+        setInvestigation(null);
+      }
+    } catch {
+      setInvestigation(null);
+    }
+  }, [demoMode]);
+
+  const fetchAllData = useCallback(async () => {
+    if (demoMode) {
+      loadDemoData();
+      return;
+    }
+
     setLoading(true);
+    setAuthRequired(false);
     setError(null);
     try {
-      // 1. Fetch Overview
-      const ovRes = await fetch(`/api/v1/network/dashboard/overview?window=${windowFilter}`);
-      if (ovRes.ok) {
-        setOverview(await ovRes.json());
-      } else {
-        setOverview(getMockOverview(windowFilter));
+      const ovRes = await apiFetch(`/api/v1/network/dashboard/overview?window=${windowFilter}`);
+      if (ovRes.status === 401) {
+        setAuthRequired(true);
+        return;
       }
-
-      // 2. Fetch Threats
-      const thRes = await fetch('/api/v1/network/dashboard/threats?limit=50');
-      if (thRes.ok) {
-        setThreats(await thRes.json());
-      } else {
-        setThreats(getMockThreats());
+      if (!ovRes.ok) {
+        const d = await ovRes.json().catch(() => ({}));
+        throw new Error(d.detail || `Network overview API returned HTTP ${ovRes.status}`);
       }
+      setOverview(await ovRes.json());
 
-      // 3. Fetch Health
-      const hlRes = await fetch('/api/v1/network/dashboard/health');
-      if (hlRes.ok) {
-        setHealth(await hlRes.json());
-      } else {
-        setHealth(getMockHealth());
-      }
+      const [thRes, hlRes, asRes] = await Promise.all([
+        apiFetch('/api/v1/network/dashboard/threats?limit=50'),
+        apiFetch('/api/v1/network/dashboard/health'),
+        apiFetch('/api/v1/network/assets'),
+      ]);
 
-      // 4. Fetch Assets
-      const asRes = await fetch('/api/v1/network/assets');
+      if (thRes.ok) setThreats(await thRes.json());
+      if (hlRes.ok) setHealth(await hlRes.json());
       if (asRes.ok) {
         const asData = await asRes.json();
-        const list = asData.assets || [];
+        const list = asData.items || asData.assets || [];
         setAssets(list);
         if (list.length > 0 && !selectedAssetId) {
           setSelectedAssetId(list[0].asset_id);
           fetchInvestigation(list[0].asset_id);
         }
-      } else {
-        const mockAssets = getMockAssets();
-        setAssets(mockAssets);
-        if (mockAssets.length > 0 && !selectedAssetId) {
-          setSelectedAssetId(mockAssets[0].asset_id);
-          fetchInvestigation(mockAssets[0].asset_id);
-        }
       }
-    } catch (err: any) {
-      console.warn('Network dashboard using fallback mock telemetry:', err);
-      setOverview(getMockOverview(windowFilter));
-      setThreats(getMockThreats());
-      setHealth(getMockHealth());
-      const mockAssets = getMockAssets();
-      setAssets(mockAssets);
-      if (mockAssets.length > 0) {
-        setSelectedAssetId(mockAssets[0].asset_id);
-        fetchInvestigation(mockAssets[0].asset_id);
-      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to load Network & NDR telemetry from backend.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [windowFilter, demoMode, selectedAssetId, loadDemoData, fetchInvestigation]);
 
-  const fetchInvestigation = async (assetId: string) => {
-    setSelectedAssetId(assetId);
-    try {
-      const res = await fetch(`/api/v1/network/dashboard/investigation/${assetId}`);
-      if (res.ok) {
-        setInvestigation(await res.json());
-      } else {
-        setInvestigation(getMockInvestigation(assetId));
-      }
-    } catch {
-      setInvestigation(getMockInvestigation(assetId));
-    }
-  };
+  useEffect(() => {
+    fetchAllData();
+  }, [fetchAllData]);
 
   const handleAuthorizeAsset = async (assetId: string, note?: string) => {
-    const res = await fetch(`/api/v1/network/assets/${assetId}/authorize`, {
+    const res = await apiFetch(`/api/v1/network/assets/${assetId}/authorize`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ note }),
@@ -134,7 +141,7 @@ export default function NetworkDashboard() {
   };
 
   const handleFlagUnauthorized = async (assetId: string, reason: string) => {
-    const res = await fetch(`/api/v1/network/assets/${assetId}/flag-unauthorized`, {
+    const res = await apiFetch(`/api/v1/network/assets/${assetId}/flag-unauthorized`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason }),
@@ -159,20 +166,42 @@ export default function NetworkDashboard() {
   };
 
   if (loading && !overview) {
+    return <LoadingState label="Aggregating passive NDR telemetry..." />;
+  }
+
+  if (authRequired && !demoMode) {
     return (
-      <div className="flex flex-col items-center justify-center p-16 space-y-3 font-mono text-xs text-slate-400">
-        <RefreshCw className="w-6 h-6 animate-spin text-cyan-400" />
-        <span>Aggregating passive NDR telemetry...</span>
-      </div>
+      <AuthRequiredState
+        moduleName="Network Security & Passive NDR"
+        onSignIn={() => onOpenLogin?.()}
+        onEnableDemo={() => setDemoMode(true)}
+      />
     );
+  }
+
+  if (error && !demoMode) {
+    return <ErrorState message={error} onRetry={fetchAllData} />;
   }
 
   return (
     <div className="space-y-6">
+      {demoMode && (
+        <DemoModeBanner
+          onExitDemo={() => {
+            setDemoMode(false);
+            setOverview(null);
+            setThreats(null);
+            setHealth(null);
+            setAssets([]);
+            setInvestigation(null);
+          }}
+          onSignIn={() => onOpenLogin?.()}
+        />
+      )}
       {/* Module Sub-Header & Actions Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
         {/* Navigation Tabs */}
-        <div className="flex items-center space-x-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 max-w-full">
           <button
             onClick={() => setActiveTab('overview')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-colors flex items-center space-x-1.5 ${
@@ -220,7 +249,7 @@ export default function NetworkDashboard() {
         </div>
 
         {/* Global Toolbar Controls */}
-        <div className="flex items-center space-x-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Time Window Selector */}
           <div className="flex items-center space-x-1 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800 text-xs font-mono text-slate-400">
             <Clock className="w-3 h-3 text-slate-500 mr-1" />
@@ -242,7 +271,7 @@ export default function NetworkDashboard() {
           {/* Export Report Modal Trigger */}
           <button
             onClick={() => setIsExportModalOpen(true)}
-            className="px-3 py-1.5 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-750 text-xs font-semibold font-mono text-slate-200 transition-colors flex items-center space-x-1.5"
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors flex items-center space-x-1.5"
           >
             <FileText className="w-3.5 h-3.5 text-cyan-400" />
             <span>Export Report</span>
@@ -252,7 +281,7 @@ export default function NetworkDashboard() {
           <button
             onClick={fetchAllData}
             title="Refresh NDR Metrics"
-            className="p-1.5 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-750 text-slate-400 hover:text-slate-200 transition-colors"
+            className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-slate-100 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
           </button>
@@ -315,11 +344,11 @@ function getMockOverview(window: string): NetworkDashboardOverview {
       OTHER: 14000000,
     },
     telemetry_health: {
-      status: 'OPTIMAL',
-      coverage_pct: 100.0,
-      monitored_adapters: 6,
+      status: 'CHECKING',
+      coverage_pct: 0,
+      monitored_adapters: 0,
       dropped_backpressure_events: 0,
-      memory_utilization_mb: 18.4,
+      memory_utilization_mb: 0,
     },
     time_series: Array.from({ length: 24 }).map((_, i) => ({
       timestamp: `${String(i).padStart(2, '0')}:00`,

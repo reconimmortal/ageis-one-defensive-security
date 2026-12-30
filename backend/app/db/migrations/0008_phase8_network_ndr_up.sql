@@ -16,13 +16,13 @@ CREATE TABLE IF NOT EXISTS network_adapters (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_adapters_tenant 
+CREATE INDEX IF NOT EXISTS idx_adapters_tenant
 ON network_adapters (tenant_id, is_active);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_adapters_tenant_name 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_adapters_tenant_name
 ON network_adapters (tenant_id, adapter_name);
 
-CREATE INDEX IF NOT EXISTS idx_adapters_key_hash 
+CREATE INDEX IF NOT EXISTS idx_adapters_key_hash
 ON network_adapters (api_key_hash);
 
 CREATE TABLE IF NOT EXISTS network_assets (
@@ -49,13 +49,13 @@ CREATE TABLE IF NOT EXISTS network_assets (
     )
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_net_assets_tenant_ip_mac 
-ON network_assets (tenant_id, ip_address, mac_address) 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_net_assets_tenant_ip_mac
+ON network_assets (tenant_id, ip_address, mac_address)
 WHERE mac_address IS NOT NULL;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_net_assets_tenant_ip_only 
-ON network_assets (tenant_id, ip_address) 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_net_assets_tenant_ip_only
+ON network_assets (tenant_id, ip_address)
 WHERE mac_address IS NULL;
 
-CREATE INDEX IF NOT EXISTS idx_net_assets_tenant_status 
+CREATE INDEX IF NOT EXISTS idx_net_assets_tenant_status
 ON network_assets (tenant_id, lifecycle_status);

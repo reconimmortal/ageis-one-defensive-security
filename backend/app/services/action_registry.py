@@ -7,20 +7,21 @@ Safety invariants:
 - Zero arbitrary command execution, zero EndpointService calls
 - All handlers enforce tenant_id isolation and return structured dicts
 """
+
 from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
 from typing import Any, Dict
 
+from backend.app.models.graph import GraphNodeType
 from backend.app.models.orchestration import AllowedActionType
 from backend.app.models.siem import IncidentStatus
-from backend.app.models.graph import GraphNodeType
-from backend.app.services.siem_service import siem_service
-from backend.app.services.security_graph_service import security_graph_service
-from backend.app.services.network_dashboard_service import network_dashboard_service
-from backend.app.services.network_asset_service import network_asset_service
 from backend.app.services.deception_service import deception_service
+from backend.app.services.network_asset_service import network_asset_service
+from backend.app.services.network_dashboard_service import network_dashboard_service
+from backend.app.services.security_graph_service import security_graph_service
+from backend.app.services.siem_service import siem_service
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ class GraphAddAnnotationHandler(BaseActionHandler):
         note = str(parameters.get("note", ""))[:500]
         node = security_graph_service.upsert_node(
             node_id=node_id,
-            node_type=GraphNodeType.HOST,
+            node_type=GraphNodeType.ASSET,
             label=label,
             tenant_id=tenant_id,
             properties={"advisory_note": note, "annotated_by": actor_email},
@@ -177,8 +178,16 @@ class CreateItsmAdvisoryTicketHandler(BaseActionHandler):
     is_mutating = True
     is_idempotent = True
 
+    def validate_parameters(self, parameters: Dict[str, Any]) -> bool:
+        if not isinstance(parameters, dict):
+            return False
+        title = parameters.get("title") or parameters.get("summary")
+        if title is not None and (not isinstance(title, str) or len(title.strip()) == 0):
+            return False
+        return True
+
     async def execute(self, tenant_id: str, parameters: Dict[str, Any], actor_email: str) -> Dict[str, Any]:
-        # Delegates to stub/mock ticketing connector
+        # Delegates to stub/mock ticketing connector; external ITSM requires configured credentials.
         from backend.app.connectors.adapters.mock_connectors import MockTicketingConnector
 
         connector = MockTicketingConnector()
@@ -187,7 +196,10 @@ class CreateItsmAdvisoryTicketHandler(BaseActionHandler):
             parameters=parameters,
             idempotency_key=parameters.get("idempotency_key", ""),
         )
-        return res.output
+        output = dict(res.output or {})
+        output["is_stub"] = True
+        output["connector_mode"] = "LOCAL_STUB_NO_EXTERNAL_ITSM"
+        return output
 
 
 class ActionRegistry:
@@ -204,9 +216,7 @@ class ActionRegistry:
             DeceptionRevokeHoneytokenHandler(),
             CreateItsmAdvisoryTicketHandler(),
         ]
-        self._handlers: Dict[AllowedActionType, BaseActionHandler] = {
-            h.action_type: h for h in handlers
-        }
+        self._handlers: Dict[AllowedActionType, BaseActionHandler] = {h.action_type: h for h in handlers}
 
     def get_handler(self, action_type: AllowedActionType) -> BaseActionHandler:
         handler = self._handlers.get(action_type)

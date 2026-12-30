@@ -6,6 +6,7 @@ consistent, and secure error responses across all endpoints.
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
 from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -56,8 +57,10 @@ def create_problem_details(
     return problem
 
 
-async def aegis_exception_handler(request: Request, exc: AegisException) -> JSONResponse:
+async def aegis_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Handle custom application exceptions."""
+    if not isinstance(exc, AegisException):
+        raise exc
     logger.warning(
         f"Handled application exception: {exc.title} - {exc.detail}",
         extra={"extra_data": {"error_code": exc.error_code, "path": request.url.path}},
@@ -72,8 +75,10 @@ async def aegis_exception_handler(request: Request, exc: AegisException) -> JSON
     return JSONResponse(status_code=exc.status_code, content=body)
 
 
-async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Handle standard HTTP exceptions (401, 403, 404, etc.)."""
+    if not isinstance(exc, StarletteHTTPException):
+        raise exc
     error_codes = {
         401: "UNAUTHORIZED",
         403: "FORBIDDEN",
@@ -92,16 +97,20 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     return JSONResponse(status_code=exc.status_code, content=body, headers=exc.headers)
 
 
-async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Handle request payload validation errors (HTTP 422)."""
+    if not isinstance(exc, RequestValidationError):
+        raise exc
     invalid_params = []
     for err in exc.errors():
         loc = " -> ".join([str(x) for x in err.get("loc", [])])
-        invalid_params.append({
-            "name": loc,
-            "reason": err.get("msg", "Invalid parameter"),
-            "type": err.get("type", "value_error"),
-        })
+        invalid_params.append(
+            {
+                "name": loc,
+                "reason": err.get("msg", "Invalid parameter"),
+                "type": err.get("type", "value_error"),
+            }
+        )
 
     body = create_problem_details(
         request=request,

@@ -42,6 +42,7 @@ async def service_db():
         cursor.close()
 
     await migration_manager.apply_phase10b_migration(engine)
+    await migration_manager.execute_migration(engine, "0024", "up")
     factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
     svc = IAMService(session_factory=factory)
     try:
@@ -189,7 +190,7 @@ async def test_si10_cross_tenant_and_cross_user_session_isolation(service_db):
     """SI-10: Session listing and revocation enforce strict tenant and user ownership."""
     svc, _ = service_db
     alice = await _create_tenant_user(svc, tenant_id="tenant-iso-a", email="alice@iso.example")
-    bob = await _create_tenant_user(svc, tenant_id="tenant-iso-a", email="bob@iso.example")
+    await _create_tenant_user(svc, tenant_id="tenant-iso-a", email="bob@iso.example")
     charlie = await _create_tenant_user(svc, tenant_id="tenant-iso-b", email="charlie@iso.example")
 
     _, _, a_sess = await svc.authenticate_user("alice@iso.example", STRONG_PASS, client_type="api")

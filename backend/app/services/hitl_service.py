@@ -130,7 +130,7 @@ class HITLService:
 
         # Sort by created_at descending (most recent first)
         proposals.sort(key=lambda p: p.created_at, reverse=True)
-        return proposals[offset: offset + limit]
+        return proposals[offset : offset + limit]
 
     def get_proposal(self, proposal_id: str, tenant_id: str) -> Optional[HITLActionProposal]:
         """Fetch a single proposal strictly within tenant boundary."""
@@ -232,10 +232,7 @@ class HITLService:
 
     def _evict_oldest_resolved(self, tenant_proposals: Dict[str, HITLActionProposal]) -> None:
         """Remove oldest resolved (non-PENDING) proposal to free capacity."""
-        resolved = [
-            p for p in tenant_proposals.values()
-            if p.status != HITLActionStatus.PENDING_REVIEW
-        ]
+        resolved = [p for p in tenant_proposals.values() if p.status != HITLActionStatus.PENDING_REVIEW]
         if not resolved:
             # If all pending, evict oldest by created_at
             resolved = list(tenant_proposals.values())

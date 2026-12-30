@@ -15,15 +15,17 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field, field_validator, model_validator
 
+from pydantic import BaseModel, Field, field_validator
 
 # ==============================================================================
 # Canonical Enums
 # ==============================================================================
 
+
 class AssetLifecycleStatus(str, Enum):
     """Canonical lifecycle state machine for discovered network assets."""
+
     DISCOVERED = "DISCOVERED"
     PARTIALLY_FINGERPRINTED = "PARTIALLY_FINGERPRINTED"
     FINGERPRINTED = "FINGERPRINTED"
@@ -33,12 +35,14 @@ class AssetLifecycleStatus(str, Enum):
 
 class TelemetryScope(str, Enum):
     """Scope boundary for telemetry sources."""
+
     TELEMETRY_LOCAL = "TELEMETRY_LOCAL"
     TELEMETRY_NETWORK_WIDE = "TELEMETRY_NETWORK_WIDE"
 
 
 class NetworkAdapterType(str, Enum):
     """Supported network telemetry adapters."""
+
     SURICATA_EVE = "SURICATA_EVE"
     ZEEK_LOG = "ZEEK_LOG"
     NETFLOW_IPFIX = "NETFLOW_IPFIX"
@@ -48,6 +52,7 @@ class NetworkAdapterType(str, Enum):
 
 class NetworkDirection(str, Enum):
     """Flow directionality relative to monitored perimeter."""
+
     INBOUND = "INBOUND"
     OUTBOUND = "OUTBOUND"
     EAST_WEST = "EAST_WEST"
@@ -58,21 +63,29 @@ class NetworkDirection(str, Enum):
 # Network Asset Records
 # ==============================================================================
 
+
 class NetworkAssetRecord(BaseModel):
     """Persistent network asset inventory record with confidence separation."""
+
     asset_id: str = Field(default_factory=lambda: f"net_ast_{uuid.uuid4().hex[:12]}")
     tenant_id: str = Field(min_length=1, description="Strict tenant boundary identifier (explicit, no defaults)")
     ip_address: str = Field(min_length=1, max_length=45, description="Observed IPv4 or IPv6 address")
-    mac_address: Optional[str] = Field(default=None, max_length=17, description="Physical hardware MAC address if observed")
+    mac_address: Optional[str] = Field(
+        default=None, max_length=17, description="Physical hardware MAC address if observed"
+    )
     hostname: Optional[str] = Field(default=None, max_length=255, description="Observed DHCP, DNS or NetBIOS hostname")
     asset_type: str = Field(default="UNKNOWN", max_length=32, description="WORKSTATION, SERVER, ROUTER, IOT, UNKNOWN")
     vendor: Optional[str] = Field(default=None, max_length=128, description="Hardware vendor resolved from MAC OUI")
     os_fingerprint: Optional[str] = Field(default=None, max_length=128, description="Heuristic OS profile")
     confidence_device: float = Field(default=0.0, ge=0.0, le=1.0, description="Device identification confidence")
-    confidence_os: float = Field(default=0.0, ge=0.0, le=1.0, description="OS fingerprint confidence (capped at 0.75 without sensor)")
+    confidence_os: float = Field(
+        default=0.0, ge=0.0, le=1.0, description="OS fingerprint confidence (capped at 0.75 without sensor)"
+    )
     confidence_service: float = Field(default=0.0, ge=0.0, le=1.0, description="Service fingerprint confidence")
     lifecycle_status: AssetLifecycleStatus = Field(default=AssetLifecycleStatus.DISCOVERED)
-    authorized_by: Optional[str] = Field(default=None, max_length=255, description="Email of analyst granting authorization")
+    authorized_by: Optional[str] = Field(
+        default=None, max_length=255, description="Email of analyst granting authorization"
+    )
     authorized_at: Optional[datetime] = None
     first_seen_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_seen_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -120,6 +133,7 @@ class NetworkAssetRecord(BaseModel):
 
 class NetworkAdapterRecord(BaseModel):
     """Registered network telemetry adapter with cryptographic key hash."""
+
     adapter_id: str = Field(default_factory=lambda: f"adp_{uuid.uuid4().hex[:12]}")
     tenant_id: str = Field(min_length=1, description="Strict tenant boundary identifier")
     adapter_name: str = Field(min_length=2, max_length=128)
@@ -151,8 +165,10 @@ class NetworkAdapterRecord(BaseModel):
 # Passive Telemetry Ingestion Schemas
 # ==============================================================================
 
+
 class PassiveTelemetryEvent(BaseModel):
     """Normalized raw passive network telemetry event. Zero packet-payload persistence."""
+
     event_id: str = Field(default_factory=lambda: f"nev_{uuid.uuid4().hex[:12]}")
     source: str = Field(default="network_adapter", max_length=64)
     telemetry_scope: TelemetryScope = TelemetryScope.TELEMETRY_NETWORK_WIDE
@@ -207,17 +223,19 @@ class PassiveTelemetryEvent(BaseModel):
 
 class TelemetryIngestPayload(BaseModel):
     """Payload for adapter telemetry submission."""
+
     adapter_id: str = Field(min_length=1, max_length=64)
     events: List[PassiveTelemetryEvent] = Field(default_factory=list)
     client_reported_tenant_id: Optional[str] = Field(
         default=None,
         max_length=64,
-        description="If supplied and mismatches authenticated adapter tenant, batch is rejected."
+        description="If supplied and mismatches authenticated adapter tenant, batch is rejected.",
     )
 
 
 class TelemetryIngestResponse(BaseModel):
     """Response returned upon batch ingestion."""
+
     status: str = "success"
     accepted_count: int = 0
     dropped_count: int = 0
@@ -230,18 +248,22 @@ class TelemetryIngestResponse(BaseModel):
 # Asset Governance Schemas
 # ==============================================================================
 
+
 class AssetAuthorizeRequest(BaseModel):
     """Request payload to manually authorize a network asset."""
+
     note: Optional[str] = Field(default=None, max_length=500)
 
 
 class AssetFlagRequest(BaseModel):
     """Request payload to flag a network asset as unauthorized."""
+
     reason: str = Field(min_length=3, max_length=500)
 
 
 class AdapterRegisterRequest(BaseModel):
     """Request payload to register a new network telemetry adapter."""
+
     adapter_name: str = Field(min_length=2, max_length=128)
     adapter_type: NetworkAdapterType
     telemetry_scope: TelemetryScope
@@ -249,6 +271,7 @@ class AdapterRegisterRequest(BaseModel):
 
 class AdapterRegisterResponse(BaseModel):
     """Response containing plaintext API key (shown only once at registration)."""
+
     adapter_id: str
     adapter_name: str
     adapter_type: NetworkAdapterType
@@ -261,8 +284,10 @@ class AdapterRegisterResponse(BaseModel):
 # Phase 8.6 Dashboard, Health & Reporting Schemas
 # ==============================================================================
 
+
 class NetworkTimeSeriesPoint(BaseModel):
     """Binned time-series data point for network traffic charts."""
+
     timestamp: str
     inbound_bytes: int = 0
     outbound_bytes: int = 0
@@ -272,6 +297,7 @@ class NetworkTimeSeriesPoint(BaseModel):
 
 class NetworkDashboardOverviewResponse(BaseModel):
     """Aggregated executive and operational metrics for Network Overview."""
+
     tenant_id: str
     window: str = "24h"
     total_assets: int = 0
@@ -291,6 +317,7 @@ class NetworkDashboardOverviewResponse(BaseModel):
 
 class NetworkRuleDetection(BaseModel):
     """Network-specific threat detection alert schema (RULE-009 to RULE-014)."""
+
     alert_id: str
     rule_id: str
     title: str
@@ -305,6 +332,7 @@ class NetworkRuleDetection(BaseModel):
 
 class NetworkThreatMonitoringResponse(BaseModel):
     """Threat monitoring operational feed and top suspicious assets."""
+
     tenant_id: str
     total_network_alerts: int = 0
     severity_breakdown: Dict[str, int] = Field(default_factory=dict)
@@ -319,6 +347,7 @@ class NetworkThreatMonitoringResponse(BaseModel):
 
 class NetworkInvestigationResponse(BaseModel):
     """Deep forensic drilldown for a single network asset."""
+
     tenant_id: str
     asset: NetworkAssetRecord
     observed_flows: List[Dict[str, Any]] = Field(default_factory=list)
@@ -332,6 +361,7 @@ class NetworkInvestigationResponse(BaseModel):
 
 class NetworkAdapterHealth(BaseModel):
     """Health and queue statistics for a single network adapter."""
+
     adapter_id: str
     adapter_name: str
     adapter_type: str
@@ -345,6 +375,7 @@ class NetworkAdapterHealth(BaseModel):
 
 class NetworkHealthResponse(BaseModel):
     """Diagnostic and performance health metrics for network telemetry pipeline."""
+
     tenant_id: str
     health_status: str = "HEALTHY"
     active_adapters_count: int = 0
@@ -362,6 +393,7 @@ class NetworkHealthResponse(BaseModel):
 
 class ReportGenerateRequest(BaseModel):
     """Request payload for on-demand security report generation."""
+
     window_hours: int = Field(default=24, ge=1, le=720)
     title: Optional[str] = Field(default=None, max_length=120)
     include_sections: List[str] = Field(
@@ -371,6 +403,7 @@ class ReportGenerateRequest(BaseModel):
 
 class ReportGenerateResponse(BaseModel):
     """Structured report schema containing executive findings and provenance."""
+
     report_id: str
     tenant_id: str
     title: str
@@ -387,4 +420,3 @@ class ReportGenerateResponse(BaseModel):
     mitre_attack_mappings: List[Dict[str, Any]] = Field(default_factory=list)
     evidence_count: int = 0
     hmac_signature: str = ""
-

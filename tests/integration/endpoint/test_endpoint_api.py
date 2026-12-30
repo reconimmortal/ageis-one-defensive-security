@@ -4,19 +4,13 @@ Tests backend endpoint and FIM event API with authentication and authorization.
 Uses AsyncClient test pattern matching Phase 3/4 patterns.
 """
 
-import hashlib
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict
 
-import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
 
-from backend.app.main import app
-from backend.app.services.endpoint_service import endpoint_service
 from backend.app.services.iam_service import iam_service
-
 
 # --- Fixtures ---
 

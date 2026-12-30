@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { NetworkThreatMonitoring, NetworkRuleDetection } from './types';
+import { NetworkThreatMonitoring } from './types';
 import { EpistemicBadge } from './EpistemicBadge';
-import { AlertTriangle, ShieldAlert, Globe, Server, ExternalLink, Filter } from 'lucide-react';
 
 interface NetworkThreatsTabProps {
   threats: NetworkThreatMonitoring;
@@ -36,60 +35,60 @@ export const NetworkThreatsTab: React.FC<NetworkThreatsTabProps> = ({
     <div className="space-y-6">
       {/* Threat Summary KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Total Alerts</div>
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4">
+          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">Total Alerts</div>
           <div className="text-2xl font-bold font-mono text-slate-100 mt-1">{threats.total_network_alerts}</div>
-          <div className="text-[10px] text-slate-500 font-mono mt-1">RULE-009–014</div>
+          <div className="text-xs text-slate-400 font-mono mt-1">RULE-009–014</div>
         </div>
-        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-          <div className="text-[11px] font-mono uppercase text-red-400">Critical</div>
-          <div className="text-2xl font-bold font-mono text-red-400 mt-1">
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4">
+          <div className="text-xs font-medium uppercase tracking-wider text-rose-400">Critical</div>
+          <div className="text-2xl font-bold font-mono text-rose-400 mt-1">
             {threats.severity_breakdown?.CRITICAL || 0}
           </div>
-          <div className="text-[10px] text-slate-500 font-mono mt-1">Exfiltration / C2</div>
+          <div className="text-xs text-slate-400 mt-1">Exfiltration / C2</div>
         </div>
-        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-          <div className="text-[11px] font-mono uppercase text-orange-400">High</div>
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4">
+          <div className="text-xs font-medium uppercase tracking-wider text-orange-400">High</div>
           <div className="text-2xl font-bold font-mono text-orange-400 mt-1">
             {threats.severity_breakdown?.HIGH || 0}
           </div>
-          <div className="text-[10px] text-slate-500 font-mono mt-1">Port Scans / Lateral</div>
+          <div className="text-xs text-slate-400 mt-1">Port Scans / Lateral</div>
         </div>
-        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-          <div className="text-[11px] font-mono uppercase text-amber-400">Medium</div>
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4">
+          <div className="text-xs font-medium uppercase tracking-wider text-amber-400">Medium</div>
           <div className="text-2xl font-bold font-mono text-amber-400 mt-1">
             {threats.severity_breakdown?.MEDIUM || 0}
           </div>
-          <div className="text-[10px] text-slate-500 font-mono mt-1">Protocol Anomalies</div>
+          <div className="text-xs text-slate-400 mt-1">Protocol Anomalies</div>
         </div>
-        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 col-span-2 sm:col-span-1">
-          <div className="text-[11px] font-mono uppercase text-cyan-400">IoC Matches</div>
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 col-span-2 sm:col-span-1">
+          <div className="text-xs font-medium uppercase tracking-wider text-cyan-400">IoC Matches</div>
           <div className="text-2xl font-bold font-mono text-cyan-400 mt-1">
             {threats.threat_intel_matches?.length || 0}
           </div>
-          <div className="text-[10px] text-slate-500 font-mono mt-1">Threat Intel Hits</div>
+          <div className="text-xs text-slate-400 mt-1">Threat Intel Hits</div>
         </div>
       </div>
 
       {/* Main Threat Detections Table */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-xl overflow-hidden">
+      <div className="bg-slate-900 border border-slate-800 rounded-lg overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-200">Network Detection Stream (RULE-009 to RULE-014)</h2>
-            <p className="text-xs text-slate-400 font-mono mt-0.5">
+            <h2 className="text-sm font-semibold text-slate-100">Network Detection Stream (RULE-009 to RULE-014)</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
               Deterministic protocol anomaly, reconnaissance, DNS tunnel, and lateral traversal rules
             </p>
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center space-x-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs font-mono">
+          <div className="flex items-center space-x-1.5 bg-slate-950 p-1 rounded-md border border-slate-800 text-xs font-mono">
             {['ALL', 'CRITICAL', 'HIGH', 'MEDIUM'].map((sev) => (
               <button
                 key={sev}
                 onClick={() => setSeverityFilter(sev)}
-                className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors ${
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
                   severityFilter === sev
-                    ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                    ? 'bg-cyan-500 text-slate-950'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -100,8 +99,8 @@ export const NetworkThreatsTab: React.FC<NetworkThreatsTabProps> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-slate-950/60 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-950 text-slate-400 uppercase text-xs font-mono border-b border-slate-800">
               <tr>
                 <th className="px-5 py-3">Rule & Severity</th>
                 <th className="px-5 py-3">Technique ID</th>

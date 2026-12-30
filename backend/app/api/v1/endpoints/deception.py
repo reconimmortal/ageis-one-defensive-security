@@ -6,28 +6,30 @@ Provides tenant-isolated REST endpoints for:
 - Deception interaction event ingestion with 64KB bounded sanitization
 - RULE-015 SIEM investigation feed and dashboard overview
 """
-from typing import Any, List, Optional
+
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.deception import (
-    DecoyAssetRecord,
-    DecoyCreateRequest,
-    HoneytokenRecord,
-    HoneytokenCreateRequest,
     DeceptionInteractionEvent,
     DeceptionInteractionRecord,
     DeceptionOverviewMetrics,
+    DecoyAssetRecord,
+    DecoyCreateRequest,
+    HoneytokenCreateRequest,
+    HoneytokenRecord,
 )
 from backend.app.services.deception_service import deception_service
 
 router = APIRouter(prefix="/deception", tags=["Deception Technology"])
 
 
-def _extract_tenant_id(user: Any) -> str:
-    """Helper to extract active tenant organization ID from authenticated user/payload."""
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+def _extract_tenant_id(user: TokenPayload) -> str:
+    """Extract active tenant ID from authenticated TokenPayload."""
+    return require_tenant_id(user)
 
 
 @router.post("/decoys", response_model=DecoyAssetRecord, status_code=status.HTTP_201_CREATED)

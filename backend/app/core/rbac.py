@@ -4,6 +4,7 @@ Enforces least-privilege authorization and backend access controls.
 """
 
 from typing import Callable, List, Set
+
 from fastapi import Depends, HTTPException, status
 
 from backend.app.core.security import TokenPayload
@@ -17,6 +18,7 @@ class RoleName:
     SECURITY_OPERATOR = "Security Operator"
     AUDITOR = "Auditor"
     READ_ONLY_VIEWER = "Read-Only Viewer"
+    ENDPOINT_SENSOR = "Endpoint Sensor"
 
 
 # Predefined Granular Permissions
@@ -39,6 +41,10 @@ class PermissionCode:
     ORCHESTRATION_APPROVE = "orchestration:approve"
     ORCHESTRATION_CONNECTORS = "orchestration:connectors:manage"
     ORCHESTRATION_EXPORT = "orchestration:export"
+    # Dedicated least-privilege machine identity permissions (Endpoint Sensor)
+    SENSOR_REGISTER = "sensor:register"
+    SENSOR_HEARTBEAT = "sensor:heartbeat"
+    SENSOR_FIM_SUBMIT = "sensor:fim:submit"
 
 
 # Canonical Role-to-Permission Mapping Matrix (Least Privilege)
@@ -111,6 +117,11 @@ ROLE_PERMISSIONS_MATRIX: dict[str, Set[str]] = {
         PermissionCode.ASSETS_READ,
         PermissionCode.ALERTS_READ,
     },
+    RoleName.ENDPOINT_SENSOR: {
+        PermissionCode.SENSOR_REGISTER,
+        PermissionCode.SENSOR_HEARTBEAT,
+        PermissionCode.SENSOR_FIM_SUBMIT,
+    },
 }
 
 
@@ -167,3 +178,14 @@ def require_role(required_role: str) -> Callable:
         return current_user
 
     return role_checker
+
+
+def require_tenant_id(current_user: TokenPayload) -> str:
+    """Extract and validate a non-empty authoritative tenant_id from TokenPayload."""
+    tenant_id = current_user.tenant_id.strip() if isinstance(current_user.tenant_id, str) else ""
+    if not tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Missing tenant context in authentication token.",
+        )
+    return tenant_id

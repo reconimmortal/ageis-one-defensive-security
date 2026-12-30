@@ -6,11 +6,13 @@ Defines Pydantic models, enums, and validation schemas for:
 - Deception interaction event ingestion and sanitization
 - RULE-015: Deception Decoy Interaction / Honeytoken Access schemas
 """
-import uuid
-import time
+
 import html
+import time
+import uuid
 from enum import Enum
-from typing import Dict, Any, List, Optional
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -76,7 +78,9 @@ class DecoyAssetRecord(BaseModel):
 class HoneytokenCreateRequest(BaseModel):
     token_type: HoneytokenType
     label: str = Field(..., min_length=2, max_length=128)
-    decoy_location_hint: str = Field(..., max_length=256, description="Lure location e.g. /etc/aws/credentials or public-wiki")
+    decoy_location_hint: str = Field(
+        ..., max_length=256, description="Lure location e.g. /etc/aws/credentials or public-wiki"
+    )
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("label", "decoy_location_hint")

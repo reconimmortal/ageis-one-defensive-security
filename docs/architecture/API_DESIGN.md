@@ -1,8 +1,8 @@
 # AEGIS ONE — REST & WebSocket API Specification
 
-**Document Version:** 1.0.0  
-**Phase:** Phase 2 (Technical Design)  
-**Status:** In Review / Design Baseline  
+**Document Version:** 1.0.0
+**Phase:** Phase 2 (Technical Design)
+**Status:** In Review / Design Baseline
 **Standards:** OpenAPI 3.1, RFC 7807 (Problem Details), JSON:API
 
 ---

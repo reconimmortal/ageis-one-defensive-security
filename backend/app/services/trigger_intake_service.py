@@ -8,19 +8,20 @@ Safety invariants:
 - Bounded queue: max 1000 pending triggers per tenant
 - Dedup via SHA-256 payload_digest + (tenant_id, source_domain, source_event_id) uniqueness
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import List, Optional
+from typing import Dict, List, Optional, Union
 from uuid import uuid4
 
 from sqlalchemy import select
 
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models.orchestration_orm import OrchTriggerEvent
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.models.orchestration import (
     EpistemicCategory,
     TriggerEnvelope,
@@ -69,6 +70,7 @@ class TriggerIntakeService:
             async with session.begin():
                 # Bounded queue check
                 from sqlalchemy import func
+
                 count_result = await session.execute(
                     select(func.count(OrchTriggerEvent.id)).where(
                         OrchTriggerEvent.tenant_id == trigger.tenant_id,
@@ -114,10 +116,12 @@ class TriggerIntakeService:
         """Return all pending triggers for a tenant."""
         async with AsyncSessionLocal() as session:
             result = await session.execute(
-                select(OrchTriggerEvent).where(
+                select(OrchTriggerEvent)
+                .where(
                     OrchTriggerEvent.tenant_id == tenant_id,
                     OrchTriggerEvent.status == "PENDING",
-                ).order_by(OrchTriggerEvent.received_at.asc())
+                )
+                .order_by(OrchTriggerEvent.received_at.asc())
             )
             rows = result.scalars().all()
 
@@ -127,10 +131,12 @@ class TriggerIntakeService:
         """Return all dead-letter queue entries for a tenant."""
         async with AsyncSessionLocal() as session:
             result = await session.execute(
-                select(OrchTriggerEvent).where(
+                select(OrchTriggerEvent)
+                .where(
                     OrchTriggerEvent.tenant_id == tenant_id,
                     OrchTriggerEvent.status == "DLQ",
-                ).order_by(OrchTriggerEvent.received_at.desc())
+                )
+                .order_by(OrchTriggerEvent.received_at.desc())
             )
             rows = result.scalars().all()
         return [self._row_to_envelope(r) for r in rows]
@@ -297,10 +303,12 @@ class TriggerIntakeService:
         )
 
 
-def _sanitize_trigger_payload(payload: dict) -> dict:
+def _sanitize_trigger_payload(
+    payload: Dict[str, object],
+) -> Dict[str, Union[str, int, float, bool, None]]:
     """Sanitize untrusted trigger payload — keep only safe scalar types, truncate strings."""
     MAX_STR_LEN = 512
-    result = {}
+    result: Dict[str, Union[str, int, float, bool, None]] = {}
     for k, v in payload.items():
         if not isinstance(k, str):
             continue

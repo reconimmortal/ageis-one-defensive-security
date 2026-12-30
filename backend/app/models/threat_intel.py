@@ -11,12 +11,14 @@ import re
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
+
 from pydantic import BaseModel, Field, field_validator
 
 
 class IndicatorType(str, Enum):
     """Canonical IoC indicator types."""
+
     IP = "IP"
     DOMAIN = "DOMAIN"
     SHA256 = "SHA256"
@@ -35,6 +37,7 @@ class IndicatorType(str, Enum):
 
 class ThreatFeedSource(BaseModel):
     """Configuration and provenance tracking for external threat intelligence feeds."""
+
     source_id: str = Field(default_factory=lambda: f"feed_{uuid.uuid4().hex[:10]}")
     name: str = Field(description="Display name of the threat feed")
     source_type: str = Field(default="STIX", description="Feed format: STIX, TAXII, MISP, CUSTOM_FEED")
@@ -59,6 +62,7 @@ class ThreatFeedSource(BaseModel):
 
 class IoCIndicator(BaseModel):
     """Normalized Indicator of Compromise (IoC) with provenance and decay tracking."""
+
     indicator_id: str = Field(default_factory=lambda: f"ioc_{uuid.uuid4().hex[:12]}")
     indicator_type: IndicatorType
     value: str = Field(description="Normalized IoC value (lowercase, stripped)")
@@ -116,6 +120,7 @@ class IoCIndicator(BaseModel):
 
 class IoCMatchResult(BaseModel):
     """Structured evidence of a match between telemetry and a known threat indicator."""
+
     match_id: str = Field(default_factory=lambda: f"match_{uuid.uuid4().hex[:12]}")
     indicator_id: str
     indicator_type: IndicatorType

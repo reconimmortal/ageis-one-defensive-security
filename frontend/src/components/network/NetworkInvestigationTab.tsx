@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NetworkInvestigation, NetworkAssetRecord } from './types';
 import { EpistemicBadge } from './EpistemicBadge';
-import { ShieldCheck, ShieldAlert, Cpu, Network, ArrowUpRight, ArrowDownLeft, Terminal, CheckCircle2, XCircle, Search } from 'lucide-react';
+import { Cpu, CheckCircle2, XCircle, Search } from 'lucide-react';
 
 interface NetworkInvestigationTabProps {
   investigation: NetworkInvestigation | null;
@@ -37,8 +37,8 @@ export const NetworkInvestigationTab: React.FC<NetworkInvestigationTabProps> = (
     try {
       await onAuthorizeAsset(investigation.asset.asset_id, actionNote);
       setActionNote('');
-    } catch (err: any) {
-      setActionError(err.message || 'Authorization failed.');
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Authorization failed.');
     } finally {
       setSubmittingAction(false);
     }
@@ -55,8 +55,8 @@ export const NetworkInvestigationTab: React.FC<NetworkInvestigationTabProps> = (
     try {
       await onFlagUnauthorized(investigation.asset.asset_id, actionNote);
       setActionNote('');
-    } catch (err: any) {
-      setActionError(err.message || 'Flagging failed.');
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Flagging failed.');
     } finally {
       setSubmittingAction(false);
     }

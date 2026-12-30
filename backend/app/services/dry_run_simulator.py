@@ -9,6 +9,7 @@ Safety invariants:
 - Zero external calls during simulation
 - plan_digest computed over canonical {tenant_id, playbook_id, version, steps, target_scope, evidence_digest}
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,17 +17,16 @@ from datetime import datetime
 from typing import List
 from uuid import uuid4
 
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models.orchestration_orm import OrchExecutionRun
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.models.orchestration import (
     AllowedActionType,
     ConditionEvaluationResult,
     DryRunPreview,
     EpistemicCategory,
-    ExecutionRun,
+    PlannedStep,
     PlaybookDefinition,
     PlaybookStep,
-    PlannedStep,
     RunStatus,
     TriggerEnvelope,
     compute_plan_digest,
@@ -119,7 +119,8 @@ class DryRunSimulator:
         """Convert a playbook step to a planned (simulated) step."""
         # Safe parameters preview — redact any sensitive keys
         safe_params = {
-            k: v for k, v in step.parameters.items()
+            k: v
+            for k, v in step.parameters.items()
             if isinstance(v, (str, int, float, bool)) and "secret" not in k.lower() and "key" not in k.lower()
         }
         blast = "ADVISORY_ONLY" if step.action_type in _MUTATING else "READ_ONLY"
@@ -163,7 +164,6 @@ class DryRunSimulator:
         playbook: PlaybookDefinition,
     ) -> None:
         """Persist the dry-run record to the database."""
-        import json
         async with AsyncSessionLocal() as session:
             async with session.begin():
                 run = OrchExecutionRun(

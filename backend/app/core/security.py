@@ -3,11 +3,12 @@
 Implements Argon2 / bcrypt password verification and JWT bearer token issuance.
 """
 
-from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
-from typing import Any, Dict, Optional
 import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Optional
+
 import bcrypt
 from jose import JWTError, jwt
 from pydantic import BaseModel
@@ -32,7 +33,6 @@ class TokenPayload(BaseModel):
     def organization_id(self) -> str:
         """Alias for tenant_id providing backwards compatibility across services."""
         return self.tenant_id
-
 
 
 def hash_password(password: str) -> str:

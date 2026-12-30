@@ -11,6 +11,7 @@ Safety invariants:
 - PARTIAL_SUCCESS -> if step N fails, halt run, preserve prior step records
 - INTERRUPTED_REQUIRES_REVIEW -> recovery scan for orphaned EXECUTING runs
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,8 +23,8 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from backend.app.audit.service import audit_service
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models.orchestration_orm import OrchExecutionRun, OrchStepAttempt
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.models.orchestration import (
     AllowedActionType,
     ExecutionRun,
@@ -115,7 +116,11 @@ class ControlledExecutor:
             if run_row is None:
                 raise ValueError(f"Run '{run_id}' not found for tenant '{tenant_id}'")
 
-            if run_row.status not in (RunStatus.DRY_RUN_READY.value, RunStatus.PENDING_APPROVAL.value, RunStatus.APPROVED.value):
+            if run_row.status not in (
+                RunStatus.DRY_RUN_READY.value,
+                RunStatus.PENDING_APPROVAL.value,
+                RunStatus.APPROVED.value,
+            ):
                 raise ValueError(f"Run '{run_id}' is not in an executable state (current: {run_row.status})")
 
             plan_digest = run_row.plan_digest
@@ -163,8 +168,12 @@ class ControlledExecutor:
                 # Check action allowlist in tenant policy if configured
                 if policy.allowed_action_types and step.action_type not in policy.allowed_action_types:
                     attempt = await self._record_failed_attempt(
-                        run_id, tenant_id, step.step_id, step.action_type,
-                        step.is_mutating, step.requires_approval,
+                        run_id,
+                        tenant_id,
+                        step.step_id,
+                        step.action_type,
+                        step.is_mutating,
+                        step.requires_approval,
                         f"Action '{step.action_type.value}' not in tenant allowed_action_types",
                     )
                     step_attempts.append(attempt)
@@ -176,17 +185,19 @@ class ControlledExecutor:
                 step_start = datetime.utcnow()
                 async with AsyncSessionLocal() as session:
                     async with session.begin():
-                        session.add(OrchStepAttempt(
-                            attempt_id=attempt_id,
-                            run_id=run_id,
-                            tenant_id=tenant_id,
-                            step_id=step.step_id,
-                            action_type=step.action_type.value,
-                            status=StepStatus.EXECUTING.value,
-                            started_at=step_start,
-                            is_mutating=step.is_mutating,
-                            requires_approval=step.requires_approval,
-                        ))
+                        session.add(
+                            OrchStepAttempt(
+                                attempt_id=attempt_id,
+                                run_id=run_id,
+                                tenant_id=tenant_id,
+                                step_id=step.step_id,
+                                action_type=step.action_type.value,
+                                status=StepStatus.EXECUTING.value,
+                                started_at=step_start,
+                                is_mutating=step.is_mutating,
+                                requires_approval=step.requires_approval,
+                            )
+                        )
 
                 handler = action_registry.get_handler(step.action_type)
                 try:
@@ -197,56 +208,62 @@ class ControlledExecutor:
                     step_end = datetime.utcnow()
                     summary = str(output)[:1000]
                     await self._finalize_attempt(attempt_id, StepStatus.SUCCEEDED, step_end, result_summary=summary)
-                    step_attempts.append(StepAttempt(
-                        attempt_id=attempt_id,
-                        run_id=run_id,
-                        tenant_id=tenant_id,
-                        step_id=step.step_id,
-                        action_type=step.action_type,
-                        status=StepStatus.SUCCEEDED,
-                        started_at=step_start,
-                        completed_at=step_end,
-                        result_summary=summary,
-                        is_mutating=step.is_mutating,
-                        requires_approval=step.requires_approval,
-                    ))
+                    step_attempts.append(
+                        StepAttempt(
+                            attempt_id=attempt_id,
+                            run_id=run_id,
+                            tenant_id=tenant_id,
+                            step_id=step.step_id,
+                            action_type=step.action_type,
+                            status=StepStatus.SUCCEEDED,
+                            started_at=step_start,
+                            completed_at=step_end,
+                            result_summary=summary,
+                            is_mutating=step.is_mutating,
+                            requires_approval=step.requires_approval,
+                        )
+                    )
                 except asyncio.TimeoutError:
                     # TIMED_OUT_UNKNOWN — zero retry, halt run immediately
                     step_end = datetime.utcnow()
                     err = f"Step '{step.step_id}' timed out after {step.timeout_seconds}s — zero retry policy enforced"
                     await self._finalize_attempt(attempt_id, StepStatus.TIMED_OUT_UNKNOWN, step_end, error_detail=err)
-                    step_attempts.append(StepAttempt(
-                        attempt_id=attempt_id,
-                        run_id=run_id,
-                        tenant_id=tenant_id,
-                        step_id=step.step_id,
-                        action_type=step.action_type,
-                        status=StepStatus.TIMED_OUT_UNKNOWN,
-                        started_at=step_start,
-                        completed_at=step_end,
-                        error_detail=err,
-                        is_mutating=step.is_mutating,
-                        requires_approval=step.requires_approval,
-                    ))
+                    step_attempts.append(
+                        StepAttempt(
+                            attempt_id=attempt_id,
+                            run_id=run_id,
+                            tenant_id=tenant_id,
+                            step_id=step.step_id,
+                            action_type=step.action_type,
+                            status=StepStatus.TIMED_OUT_UNKNOWN,
+                            started_at=step_start,
+                            completed_at=step_end,
+                            error_detail=err,
+                            is_mutating=step.is_mutating,
+                            requires_approval=step.requires_approval,
+                        )
+                    )
                     final_status = RunStatus.TIMED_OUT_UNKNOWN
                     break
                 except Exception as exc:
                     step_end = datetime.utcnow()
                     err = str(exc)[:1000]
                     await self._finalize_attempt(attempt_id, StepStatus.FAILED, step_end, error_detail=err)
-                    step_attempts.append(StepAttempt(
-                        attempt_id=attempt_id,
-                        run_id=run_id,
-                        tenant_id=tenant_id,
-                        step_id=step.step_id,
-                        action_type=step.action_type,
-                        status=StepStatus.FAILED,
-                        started_at=step_start,
-                        completed_at=step_end,
-                        error_detail=err,
-                        is_mutating=step.is_mutating,
-                        requires_approval=step.requires_approval,
-                    ))
+                    step_attempts.append(
+                        StepAttempt(
+                            attempt_id=attempt_id,
+                            run_id=run_id,
+                            tenant_id=tenant_id,
+                            step_id=step.step_id,
+                            action_type=step.action_type,
+                            status=StepStatus.FAILED,
+                            started_at=step_start,
+                            completed_at=step_end,
+                            error_detail=err,
+                            is_mutating=step.is_mutating,
+                            requires_approval=step.requires_approval,
+                        )
+                    )
                     final_status = RunStatus.PARTIAL_SUCCESS if idx > 0 else RunStatus.FAILED
                     break
         finally:
@@ -302,9 +319,7 @@ class ControlledExecutor:
     ) -> None:
         async with AsyncSessionLocal() as session:
             async with session.begin():
-                res = await session.execute(
-                    select(OrchStepAttempt).where(OrchStepAttempt.attempt_id == attempt_id)
-                )
+                res = await session.execute(select(OrchStepAttempt).where(OrchStepAttempt.attempt_id == attempt_id))
                 row = res.scalar_one_or_none()
                 if row:
                     row.status = status.value
@@ -326,19 +341,21 @@ class ControlledExecutor:
         now = datetime.utcnow()
         async with AsyncSessionLocal() as session:
             async with session.begin():
-                session.add(OrchStepAttempt(
-                    attempt_id=attempt_id,
-                    run_id=run_id,
-                    tenant_id=tenant_id,
-                    step_id=step_id,
-                    action_type=action_type.value,
-                    status=StepStatus.FAILED.value,
-                    started_at=now,
-                    completed_at=now,
-                    error_detail=error_detail,
-                    is_mutating=is_mutating,
-                    requires_approval=requires_approval,
-                ))
+                session.add(
+                    OrchStepAttempt(
+                        attempt_id=attempt_id,
+                        run_id=run_id,
+                        tenant_id=tenant_id,
+                        step_id=step_id,
+                        action_type=action_type.value,
+                        status=StepStatus.FAILED.value,
+                        started_at=now,
+                        completed_at=now,
+                        error_detail=error_detail,
+                        is_mutating=is_mutating,
+                        requires_approval=requires_approval,
+                    )
+                )
         return StepAttempt(
             attempt_id=attempt_id,
             run_id=run_id,
@@ -440,22 +457,24 @@ class ControlledExecutor:
             rows = res.scalars().all()
         runs = []
         for r in rows:
-            runs.append(ExecutionRun(
-                run_id=r.run_id,
-                tenant_id=r.tenant_id,
-                playbook_id=r.playbook_id,
-                playbook_version=r.playbook_version,
-                trigger_id=r.trigger_id,
-                approval_id=r.approval_id,
-                plan_digest=r.plan_digest,
-                status=RunStatus(r.status),
-                is_dry_run=bool(r.is_dry_run),
-                execution_mode=r.execution_mode,
-                initiated_by=r.initiated_by,
-                started_at=r.started_at,
-                completed_at=r.completed_at,
-                created_at=r.created_at,
-            ))
+            runs.append(
+                ExecutionRun(
+                    run_id=r.run_id,
+                    tenant_id=r.tenant_id,
+                    playbook_id=r.playbook_id,
+                    playbook_version=r.playbook_version,
+                    trigger_id=r.trigger_id,
+                    approval_id=r.approval_id,
+                    plan_digest=r.plan_digest,
+                    status=RunStatus(r.status),
+                    is_dry_run=bool(r.is_dry_run),
+                    execution_mode=r.execution_mode,
+                    initiated_by=r.initiated_by,
+                    started_at=r.started_at,
+                    completed_at=r.completed_at,
+                    created_at=r.created_at,
+                )
+            )
         return runs
 
 

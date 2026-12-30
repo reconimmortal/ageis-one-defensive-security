@@ -2,7 +2,7 @@
 
 > **Canonical Version History.** Mirrored with [`docs/tracking/CHANGELOG.md`](file:///C:/Users/acer/OneDrive/Attachments/AGEIS_ONE/docs/tracking/CHANGELOG.md).
 
-All notable changes to the AEGIS ONE platform will be documented in this file.  
+All notable changes to the AEGIS ONE platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), adhering to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
@@ -30,7 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **SEC-04 — Authentication rate limiting** (`backend/app/core/rate_limit.py` — new): Introduced `SlidingWindowRateLimiter`: thread-safe, memory-bounded (10,000-key eviction cap) sliding window limiter with `Retry-After` support. Singleton instances: `auth_login_limiter` (25 req/60 s), `auth_sensitive_limiter` (15 req/60 s). Wired as FastAPI dependencies to `POST /auth/login`, `/auth/refresh`, `/auth/password-reset/request`, and `/auth/password-reset/confirm` (`backend/app/api/v1/endpoints/auth.py`).
 - **SEC-05 — CORS explicit header allowlist** (`backend/app/main.py`): Replaced wildcard `allow_headers=["*"]` with an explicit seven-header allowlist: `Authorization`, `Content-Type`, `X-CSRF-Token`, `X-Request-ID`, `X-AEGIS-Client`, `Accept`, `Origin`.
 - **SEC-06 — Audit chain tenant isolation** (`backend/app/audit/service.py`, `backend/app/api/v1/endpoints/admin.py`): `verify_chain_integrity()` accepts optional `organization_id` parameter. Full chain linkage is always verified globally; return value reports only the requesting tenant's entry count, preventing cross-tenant volume disclosure. Admin API endpoint wired to pass `tenant_filter` to the new parameter.
-- **SEC-01 (partial) — Frontend authenticated API calls** (`frontend/src/utils/apiClient.ts` — new, `frontend/src/components/network/ReportExportModal.tsx`): Introduced `apiFetch()` utility with in-memory access-token storage, automatic `Authorization: Bearer` header injection, and silent one-time 401-refresh retry using Double-Submit CSRF cookie pattern. `ReportExportModal.tsx` migrated from hardcoded `Bearer mock-analyst-token` to `apiFetch()`.
+- **SEC-01 — Frontend authenticated API calls** (`frontend/src/utils/apiClient.ts` — new): Introduced `apiFetch()` utility with in-memory access-token storage, automatic `Authorization: Bearer` header injection, and silent one-time 401-refresh retry using Double-Submit CSRF cookie pattern. Migrated `ReportExportModal.tsx`, `SiemDashboard.tsx`, `NetworkDashboard.tsx`, and `OrchestrationDashboard.tsx` to `apiFetch()`. *(Frontend `npm run build` / runtime browser check deferred until `frontend/node_modules` is installed.)*
+- **REL-01 — Memory-bounded correlation store** (`backend/app/services/correlation_engine.py`): Bounded `EventCorrelationEngine._alerts` (`deque(maxlen=10_000)`) and `_events_by_id` (`OrderedDict` capped at `50_000` with FIFO eviction).
+- **CFG-01 — PostgreSQL pool & config alignment** (`backend/app/core/config.py`, `backend/app/db/session.py`, `.env.example`): Added `POSTGRES_POOL_SIZE` and `POSTGRES_MAX_OVERFLOW` to `Settings`, wired pool parameters + `pool_recycle=1800` for PostgreSQL engines, and aligned `.env.example` `AEGIS_HOST`/`AEGIS_PORT`.
 
 ### Infrastructure & Test Fixes
 
@@ -40,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Test Results (after hardening)
 
-- **362 passed, 2 skipped, 0 failed, 0 errors** (baseline was 357 passed, 2 skipped before this work package).
+- **404 passed, 2 skipped, 0 failed, 0 errors** (364 baseline + WP-1/Step-10 regression tests + 40 cross-module integration tests).
 
 ### Deferred / Open Findings
 

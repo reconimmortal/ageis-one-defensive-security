@@ -5,6 +5,7 @@ Manages connection pooling, transactions, and graceful health checks.
 
 import asyncio
 from typing import AsyncGenerator
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -15,13 +16,18 @@ from sqlalchemy.ext.asyncio import (
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
 
-# Create asynchronous engine
-engine = create_async_engine(
-    settings.database_url,
-    echo=settings.AEGIS_DEBUG,
-    future=True,
-    pool_pre_ping=True,
-)
+# Create asynchronous engine with explicit pool bounds for PostgreSQL
+_engine_kwargs: dict = {
+    "echo": settings.AEGIS_DEBUG,
+    "future": True,
+    "pool_pre_ping": True,
+}
+if not settings.database_url.startswith("sqlite"):
+    _engine_kwargs["pool_size"] = settings.POSTGRES_POOL_SIZE
+    _engine_kwargs["max_overflow"] = settings.POSTGRES_MAX_OVERFLOW
+    _engine_kwargs["pool_recycle"] = 1800
+
+engine = create_async_engine(settings.database_url, **_engine_kwargs)
 
 # Async session factory
 AsyncSessionLocal = async_sessionmaker(
@@ -31,6 +37,19 @@ AsyncSessionLocal = async_sessionmaker(
     autocommit=False,
     autoflush=False,
 )
+
+
+async def set_rls_tenant(session: AsyncSession, tenant_id: str) -> None:
+    """Set transaction-local PostgreSQL RLS tenant context (fail-closed if empty)."""
+    clean_tenant = (tenant_id or "").strip()
+    if not clean_tenant:
+        raise ValueError("Missing tenant_id: fail-closed.")
+    bind = session.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await session.execute(
+            text("SELECT set_config('app.current_tenant_id', :tid, true)"),
+            {"tid": clean_tenant},
+        )
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

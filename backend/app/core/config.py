@@ -5,6 +5,7 @@ Never stores or logs raw secrets.
 """
 
 from typing import Any, Dict, List, Optional
+
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,7 +21,9 @@ class Settings(BaseSettings):
     )
 
     # Core Platform Settings
-    AEGIS_ENV: str = Field(default="development", description="Runtime environment: development | staging | production | testing")
+    AEGIS_ENV: str = Field(
+        default="development", description="Runtime environment: development | staging | production | testing"
+    )
     AEGIS_DEBUG: bool = Field(default=False, description="Enable debug diagnostics (strictly False in production)")
     AEGIS_PLATFORM_NAME: str = Field(default="AEGIS ONE", description="Platform branding identifier")
     AEGIS_INSTANCE_ID: str = Field(default="aegis-primary-01", description="Unique identifier for this node")
@@ -63,9 +66,15 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = Field(default="aegis_one_db", description="Database name")
     POSTGRES_USER: str = Field(default="aegis_admin", description="Database user")
     POSTGRES_PASSWORD: Optional[SecretStr] = Field(default=None, description="Database password")
+    POSTGRES_POOL_SIZE: int = Field(default=20, ge=1, description="PostgreSQL connection pool size")
+    POSTGRES_MAX_OVERFLOW: int = Field(default=10, ge=0, description="PostgreSQL max pool overflow connections")
     DATABASE_URL_OVERRIDE: Optional[str] = Field(
         default=None,
         description="Explicit database connection string override (e.g. for testing)",
+    )
+    RATE_LIMIT_REDIS_URL: Optional[str] = Field(
+        default=None,
+        description="Optional Redis URL for distributed sliding-window rate limiting",
     )
 
     # Logging & Observability
@@ -92,9 +101,7 @@ class Settings(BaseSettings):
         if self.AEGIS_ENV.lower() in {"production", "staging"}:
             secret_val = self.AEGIS_SECRET_KEY.get_secret_value()
             if secret_val.startswith("replace-with-") or len(set(secret_val)) < 16:
-                raise ValueError(
-                    "AEGIS_SECRET_KEY must be replaced with a high-entropy secret in staging/production."
-                )
+                raise ValueError("AEGIS_SECRET_KEY must be replaced with a high-entropy secret in staging/production.")
         return self
 
     @property

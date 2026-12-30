@@ -1,9 +1,9 @@
 # AEGIS ONE — Phase 5: Endpoint Sensor & File Integrity Monitoring (FIM)
 
-**Document Version:** 1.0.0  
-**Phase:** 5 (Domain A: Endpoint Sensor & FIM)  
-**Status:** Implemented & Verified  
-**Date:** 2026-11-22  
+**Document Version:** 1.0.0
+**Phase:** 5 (Domain A: Endpoint Sensor & FIM)
+**Status:** Implemented & Verified
+**Date:** 2026-11-22
 
 ---
 

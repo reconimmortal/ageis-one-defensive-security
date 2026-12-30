@@ -346,11 +346,19 @@ class Rule004FileIntegrityViolation(BaseDetectionRule):
             file_path = str(event.details.get("path") or event.details.get("file_path") or "")
             is_tamper = "TAMPER" in ev_type_upper
             is_integrity_violation = "INTEGRITY_VIOLATION" in ev_type_upper
-            is_critical_file = any(crit in file_path.lower() for crit in ("cmd.exe", "powershell.exe", "baseline.json", "system32"))
-            is_high_fim = event.category == EventCategory.ENDPOINT_FIM and (event.severity in (EventSeverity.HIGH, EventSeverity.CRITICAL) or is_critical_file)
+            is_critical_file = any(
+                crit in file_path.lower() for crit in ("cmd.exe", "powershell.exe", "baseline.json", "system32")
+            )
+            is_high_fim = event.category == EventCategory.ENDPOINT_FIM and (
+                event.severity in (EventSeverity.HIGH, EventSeverity.CRITICAL) or is_critical_file
+            )
 
             if is_tamper or is_integrity_violation or is_high_fim:
-                alert_severity = EventSeverity.CRITICAL if (is_tamper or event.severity == EventSeverity.CRITICAL) else EventSeverity.HIGH
+                alert_severity = (
+                    EventSeverity.CRITICAL
+                    if (is_tamper or event.severity == EventSeverity.CRITICAL)
+                    else EventSeverity.HIGH
+                )
                 path_label = file_path or "unknown_path"
                 alerts.append(
                     DetectionAlert(
@@ -493,12 +501,17 @@ class Rule006CompoundThreatChain(BaseDetectionRule):
 
         alerts: List[DetectionAlert] = []
         auth_events = [
-            e for e in events
-            if e.category == EventCategory.AUTHENTICATION and "FAIL" in e.event_type.upper()
+            e for e in events if e.category == EventCategory.AUTHENTICATION and "FAIL" in e.event_type.upper()
         ]
         fim_events = [
-            e for e in events
-            if e.category == EventCategory.ENDPOINT_FIM and ("MODIF" in e.event_type.upper() or "VIOLATION" in e.event_type.upper() or "TAMPER" in e.event_type.upper())
+            e
+            for e in events
+            if e.category == EventCategory.ENDPOINT_FIM
+            and (
+                "MODIF" in e.event_type.upper()
+                or "VIOLATION" in e.event_type.upper()
+                or "TAMPER" in e.event_type.upper()
+            )
         ]
 
         for fim in fim_events:
@@ -701,6 +714,7 @@ ThreatIntelligenceIoCHitRule = Rule008ThreatIntelIoCHit
 # ==============================================================================
 # Master Threat Detection Engine
 # ==============================================================================
+
 
 class ThreatDetectionEngine:
     """Registry and dispatcher for all AEGIS ONE threat detection rules."""

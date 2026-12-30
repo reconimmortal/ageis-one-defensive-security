@@ -80,3 +80,31 @@ async def test_playbook_lifecycle_and_signed_import_export():
     exported["signature"] = "0" * 64
     with pytest.raises(ValueError, match="signature verification failed"):
         await playbook_service.import_signed_json(exported, "tenant-b", "admin@b.local")
+
+
+@pytest.mark.asyncio
+async def test_publish_version_returns_published_and_raises_if_missing_after_commit(monkeypatch):
+    tenant = "tenant-pub-hardening"
+    draft = instantiate_template("TPL-001", tenant, "analyst@aegis.local")
+    created = await playbook_service.create_playbook_draft(draft, "analyst@aegis.local")
+
+    published = await playbook_service.publish_version(created.playbook_id, tenant, "admin@aegis.local")
+    assert published is not None
+    assert published.playbook_id == created.playbook_id
+    assert published.lifecycle_state == PlaybookLifecycleState.PUBLISHED
+
+    draft2 = instantiate_template("TPL-001", tenant, "analyst@aegis.local")
+    created2 = await playbook_service.create_playbook_draft(draft2, "analyst@aegis.local")
+
+    orig_get = playbook_service.get_playbook
+    calls = {"count": 0}
+
+    async def _get_then_none(playbook_id: str, tid: str):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return await orig_get(playbook_id, tid)
+        return None
+
+    monkeypatch.setattr(playbook_service, "get_playbook", _get_then_none)
+    with pytest.raises(ValueError, match="not found.*after publish"):
+        await playbook_service.publish_version(created2.playbook_id, tenant, "admin@aegis.local")

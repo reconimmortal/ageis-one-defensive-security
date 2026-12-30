@@ -10,6 +10,7 @@ Safety rules:
 - No cyclic dependencies (sequential only for now)
 - Pydantic extra="forbid" prevents schema injection
 """
+
 from __future__ import annotations
 
 import logging
@@ -69,7 +70,7 @@ def validate_playbook_structure(definition: PlaybookDefinition) -> ValidationRes
     # Rule 6: Trigger conditions use only whitelisted operators
     for cond in definition.trigger_conditions:
         if not hasattr(cond, "operator"):
-            errors.append(f"Trigger condition missing operator field")
+            errors.append("Trigger condition missing operator field")
 
     is_valid = len(errors) == 0
     return ValidationResult(valid=is_valid, errors=errors, warnings=warnings)
@@ -92,9 +93,7 @@ def _validate_step(step: PlaybookStep, idx: int) -> List[str]:
 
     # Rule: Mutating steps must require approval
     if step.action_type in MUTATING_ACTION_TYPES and not step.requires_approval:
-        errors.append(
-            f"{prefix}: mutating action '{step.action_type}' must have requires_approval=True"
-        )
+        errors.append(f"{prefix}: mutating action '{step.action_type}' must have requires_approval=True")
 
     # Rule: Step name must not be empty
     if not step.name or not step.name.strip():

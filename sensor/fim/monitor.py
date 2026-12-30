@@ -24,7 +24,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Set
+from typing import Dict, List, Optional
 
 from sensor.fim.baseline import BaselineManager, compute_sha256
 from sensor.fim.event_schema import FIMEvent, FIMEventSeverity, FIMEventType
@@ -308,8 +308,8 @@ class FIMMonitor:
         self._running.set()
 
         try:
-            from watchdog.observers import Observer
             from watchdog.events import FileSystemEventHandler
+            from watchdog.observers import Observer
 
             class _WatchdogBridge(FileSystemEventHandler):
                 """Bridge watchdog events to our internal handler."""
@@ -392,9 +392,7 @@ class FIMMonitor:
 
                 time.sleep(self._poll_interval)
 
-        self._observer_thread = threading.Thread(
-            target=poll_loop, name="aegis-fim-poller", daemon=True
-        )
+        self._observer_thread = threading.Thread(target=poll_loop, name="aegis-fim-poller", daemon=True)
         self._observer_thread.start()
         logger.info("FIMMonitor started (polling fallback)")
 
@@ -405,8 +403,8 @@ class FIMMonitor:
             try:
                 self._observer.stop()
                 self._observer.join(timeout=5)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug(f"Observer stop cleanup warning: {exc}")
         if self._observer_thread and self._observer_thread.is_alive():
             self._observer_thread.join(timeout=5)
         logger.info("FIMMonitor stopped")

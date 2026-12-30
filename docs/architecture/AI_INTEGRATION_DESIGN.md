@@ -1,8 +1,8 @@
 # AEGIS ONE — AI Integration & Governance Architecture
 
-**Document Version:** 1.0.0  
-**Phase:** Phase 2 (Technical Design)  
-**Status:** In Review / Design Baseline  
+**Document Version:** 1.0.0
+**Phase:** Phase 2 (Technical Design)
+**Status:** In Review / Design Baseline
 **Alignment:** Section 11.2 (AI Governance) & NIST AI Risk Management Framework (AI RMF 1.0)
 
 ---
@@ -69,7 +69,7 @@ graph TD
    - Sanitizes and tokenizes incoming inputs to AI assistants and LLM agents.
    - Detects jailbreak signatures, system prompt override attempts (e.g. *"Ignore previous instructions"*), and multi-turn adversarial injection.
 2. **Sensitive Data Leakage Shield (`LeakShield`):**
-   - Scans outgoing model completions for exposed private keys (`BEGIN PRIVATE KEY`), AWS/GCP API tokens, hashed credentials, and PII.
+   - Scans outgoing model completions for exposed private key headers, AWS/GCP API tokens, hashed credentials, and PII.
    - Automatically redacts or suppresses responses containing sensitive data before delivery to operators.
 3. **Model Integrity & Supply Chain Security:**
    - Model weights must be cryptographically signed using SHA-256 digests. Models are verified upon load to prevent model tampering or backdoor insertion.

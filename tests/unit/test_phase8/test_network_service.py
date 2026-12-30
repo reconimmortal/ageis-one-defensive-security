@@ -1,13 +1,13 @@
 """Unit tests for Phase 8 NetworkAssetService business logic and governance."""
 
-import pytest
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from backend.app.audit.service import audit_service
 from backend.app.models.network import (
     AssetLifecycleStatus,
     NetworkAdapterType,
-    NetworkDirection,
     PassiveTelemetryEvent,
     TelemetryScope,
 )
@@ -170,7 +170,7 @@ def test_passive_asset_discovery_and_confidence_lifecycle(service: NetworkAssetS
     assert total == 2  # Source and Destination discovered
 
     src_asset = next(a for a in assets if a.ip_address == "192.168.1.50")
-    dst_asset = next(a for a in assets if a.ip_address == "192.168.1.10")
+    next(a for a in assets if a.ip_address == "192.168.1.10")
 
     # Source has MAC and hostname -> high device confidence
     assert src_asset.mac_address == "00:11:22:33:44:55"

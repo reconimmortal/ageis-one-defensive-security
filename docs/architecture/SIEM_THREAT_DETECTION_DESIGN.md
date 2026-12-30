@@ -1,15 +1,15 @@
 # AEGIS ONE — Phase 6: Threat Detection & SIEM Engine Technical Design
 
-**Document Version:** 1.0.0  
-**Phase:** 6 (Domain B: Threat Detection & SIEM Engine)  
-**Status:** Approved for Implementation  
-**Date:** 2026-11-22  
+**Document Version:** 1.0.0
+**Phase:** 6 (Domain B: Threat Detection & SIEM Engine)
+**Status:** Approved for Implementation
+**Date:** 2026-11-22
 
 ---
 
 ## 1. Executive Summary & Objective
 
-Phase 6 implements a modular, reliable, explainable, and security-focused **Threat Detection and Security Information & Event Management (SIEM) Engine** for AEGIS ONE. 
+Phase 6 implements a modular, reliable, explainable, and security-focused **Threat Detection and Security Information & Event Management (SIEM) Engine** for AEGIS ONE.
 
 Building directly upon the foundational layers of Phase 3 (Core Foundation), Phase 4 (IAM & RBAC), and Phase 5 (Endpoint Sensor & File Integrity Monitoring), Phase 6 ingests heterogeneous telemetry, normalizes events into a unified schema, executes deterministic threat detection rules, correlates events across endpoints and identities into a **Security Context Graph**, generates structured incidents with mathematical **Risk Scoring**, and presents an interactive SIEM investigation dashboard.
 

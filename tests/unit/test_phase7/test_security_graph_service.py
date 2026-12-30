@@ -13,9 +13,9 @@ Covers:
 """
 
 import pytest
-from backend.app.models.graph import GraphNodeType, GraphEdgeType
-from backend.app.services.security_graph_service import SecurityGraphService
 
+from backend.app.models.graph import GraphEdgeType, GraphNodeType
+from backend.app.services.security_graph_service import SecurityGraphService
 
 # ==============================================================================
 # Fixtures

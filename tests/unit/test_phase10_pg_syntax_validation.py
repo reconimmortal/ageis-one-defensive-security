@@ -4,7 +4,6 @@ Statically validates PostgreSQL 16 DDL scripts and verifies clean dialect separa
 """
 
 from pathlib import Path
-import pytest
 
 MIGRATIONS_DIR = Path(__file__).parent.parent.parent / "backend" / "app" / "db" / "migrations"
 

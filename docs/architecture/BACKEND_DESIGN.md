@@ -1,8 +1,8 @@
 # AEGIS ONE — Backend Architecture & Service Design
 
-**Document Version:** 1.0.0  
-**Phase:** Phase 2 (Technical Design)  
-**Status:** In Review / Design Baseline  
+**Document Version:** 1.0.0
+**Phase:** Phase 2 (Technical Design)
+**Status:** In Review / Design Baseline
 **Target Runtime:** Python 3.12+ / FastAPI / AsyncIO
 
 ---

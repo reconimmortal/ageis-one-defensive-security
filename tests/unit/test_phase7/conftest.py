@@ -6,7 +6,6 @@ only wraps test functions decorated with @pytest.mark.asyncio.
 Sync test functions that internally call asyncio.run() work correctly without
 being double-wrapped by an event loop.
 """
-import pytest
 
 
 def pytest_configure(config):

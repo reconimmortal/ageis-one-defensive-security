@@ -12,12 +12,17 @@ Provides authenticated and RBAC-authorized endpoints for:
 Strictly enforces server-side tenant isolation and Phase 4 RBAC permissions.
 """
 
-from typing import Any, Dict, List, Optional, Union
+import hashlib
+import json
+from collections import OrderedDict
+from typing import Any, Dict, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from backend.app.api.v1.endpoints.auth import get_current_user
-from backend.app.core.rbac import PermissionCode, RoleName, require_permission
+from backend.app.connectors.adapters.suricata_connector import SuricataEveParser
+from backend.app.core.rbac import PermissionCode, RoleName, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.siem import IncidentStatus
 from backend.app.services.detection_rules import detection_engine
@@ -27,6 +32,7 @@ router = APIRouter()
 
 
 # --- Request & Response Schemas ---
+
 
 class StatusUpdatePayload(BaseModel):
     status: Optional[IncidentStatus] = None
@@ -39,6 +45,7 @@ class RuleTogglePayload(BaseModel):
 
 
 # --- API Routes ---
+
 
 @router.post(
     "/events/ingest",
@@ -57,14 +64,14 @@ async def ingest_security_events(
     """
     try:
         body = await request.json()
-    except Exception:
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid JSON payload.",
-        )
+        ) from exc
 
     # Server-enforce tenant boundary
-    user_tenant = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    user_tenant = require_tenant_id(current_user)
     # Only Platform Owner can optionally specify a target tenant
     is_platform_owner = RoleName.PLATFORM_OWNER in current_user.roles
 
@@ -82,6 +89,117 @@ async def ingest_security_events(
     return result
 
 
+_SUPPORTED_SURICATA_EVENT_TYPES = frozenset(
+    {"alert", "flow", "dns", "http", "tls", "ssh", "fileinfo", "anomaly"}
+)
+_MAX_SURICATA_LINES = 500
+_MAX_SURICATA_CACHE = 10_000
+_SURICATA_SEEN_IDS: OrderedDict[str, None] = OrderedDict()
+
+
+@router.post(
+    "/events/ingest/suricata",
+    status_code=status.HTTP_200_OK,
+    summary="Authenticated Suricata EVE-JSON Ingestion",
+    tags=["SIEM & Threat Detection"],
+)
+async def ingest_suricata_eve(
+    request: Request,
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_TRIAGE)),
+) -> Dict[str, Any]:
+    """Parse, validate, deduplicate, and persist Suricata EVE-JSON lines."""
+    try:
+        body = await request.json()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid JSON payload.",
+        ) from exc
+
+    if not isinstance(body, dict) or not isinstance(body.get("eve_lines"), list):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Payload must be a JSON object with an 'eve_lines' list.",
+        )
+
+    raw_lines = body["eve_lines"]
+    if len(raw_lines) > _MAX_SURICATA_LINES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Maximum {_MAX_SURICATA_LINES} EVE lines per request.",
+        )
+
+    # Strictly derive tenant from authenticated JWT; never trust body tenant_id.
+    tenant_id = require_tenant_id(current_user)
+
+    rejected = 0
+    unsupported = 0
+    duplicates = 0
+    siem_batch: list[Dict[str, Any]] = []
+
+    for item in raw_lines:
+        if not isinstance(item, str) or len(item) > 65536:
+            rejected += 1
+            continue
+        try:
+            parsed = SuricataEveParser(tenant_id=tenant_id).parse_lines([item])
+        except Exception:
+            rejected += 1
+            continue
+        if not parsed:
+            continue
+        ev = parsed[0]
+        ev_type = str(ev.get("event_type", "unknown")).lower()
+        if ev_type not in _SUPPORTED_SURICATA_EVENT_TYPES:
+            unsupported += 1
+            continue
+        canonical = json.dumps(ev, sort_keys=True, separators=(",", ":"), default=str)
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+        ev_id = f"suricata:{tenant_id}:{ev_type}:{digest}"
+        if ev_id in _SURICATA_SEEN_IDS:
+            duplicates += 1
+            continue
+        _SURICATA_SEEN_IDS[ev_id] = None
+        if len(_SURICATA_SEEN_IDS) > _MAX_SURICATA_CACHE:
+            _SURICATA_SEEN_IDS.popitem(last=False)
+        siem_batch.append(
+            {
+                "event_id": ev_id,
+                "event_type": f"suricata.{ev_type}",
+                "severity": ev.get("severity", "INFO"),
+                "source": "suricata",
+                "src_ip": ev.get("src_ip"),
+                "dest_ip": ev.get("dest_ip"),
+                "timestamp": ev.get("timestamp"),
+                "raw_payload": ev,
+            }
+        )
+
+    if siem_batch:
+        ingest_res = siem_service.ingest_polymorphic(
+            payload={"events": siem_batch},
+            tenant_id=tenant_id,
+            default_source="suricata",
+        )
+        accepted = int(ingest_res.get("accepted", 0))
+        duplicates += int(
+            ingest_res.get(
+                "skipped_duplicates",
+                ingest_res.get("duplicates", ingest_res.get("skipped", 0)),
+            )
+        )
+    else:
+        accepted = 0
+
+    return {
+        "tenant_id": tenant_id,
+        "accepted": accepted,
+        "duplicates": duplicates,
+        "rejected": rejected,
+        "unsupported": unsupported,
+    }
+
+
 @router.get(
     "/events",
     summary="List Normalized Security Events",
@@ -96,7 +214,7 @@ async def list_security_events(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> Dict[str, Any]:
     """Retrieve normalized security events with tenant filtering."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     total, events = siem_service.get_events(
         tenant_id=tenant_id,
         category=category,
@@ -126,7 +244,7 @@ async def list_threat_alerts(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> Dict[str, Any]:
     """Retrieve triggered detection alerts with tenant filtering."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     total, alerts = siem_service.get_alerts(
         tenant_id=tenant_id,
         severity=severity,
@@ -155,7 +273,7 @@ async def list_security_incidents(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> Dict[str, Any]:
     """List grouped security incidents ranked by risk score with tenant filtering."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     total, incidents = siem_service.get_incidents(
         tenant_id=tenant_id,
         status=status_filter,
@@ -181,7 +299,7 @@ async def get_incident_details(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> Dict[str, Any]:
     """Retrieve complete incident investigation context including Security Context Graph and timeline."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     incident = siem_service.get_incident(incident_id, tenant_id=tenant_id)
     if not incident:
         raise HTTPException(
@@ -205,7 +323,7 @@ async def update_incident_triage_status(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_TRIAGE)),
 ) -> Dict[str, Any]:
     """Update incident status during triage workflow (OPEN -> INVESTIGATING -> CONTAINED -> CLOSED)."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
 
     # Determine status from query param or payload
     target_status_str = new_status
@@ -221,11 +339,11 @@ async def update_incident_triage_status(
 
     try:
         parsed_status = IncidentStatus(target_status_str.upper())
-    except Exception:
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid incident status '{target_status_str}'. Must be OPEN, TRIAGED, INVESTIGATING, CONTAINED, or CLOSED.",
-        )
+        ) from exc
 
     updated = siem_service.update_incident_status(
         incident_id=incident_id,
@@ -306,7 +424,7 @@ async def get_security_context_graph(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> Dict[str, Any]:
     """Retrieve Security Context Graph mapping entities within tenant boundary."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     graph = siem_service.get_context_graph(tenant_id)
     return {"graph": graph.model_dump()}
 
@@ -320,5 +438,5 @@ async def get_siem_dashboard(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> Dict[str, Any]:
     """Retrieve operational dashboard overview metrics for requesting tenant."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     return siem_service.get_dashboard_summary(tenant_id=tenant_id)

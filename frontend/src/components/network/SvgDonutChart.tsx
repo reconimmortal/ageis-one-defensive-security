@@ -24,8 +24,14 @@ export const SvgDonutChart: React.FC<SvgDonutChartProps> = ({
 
   if (total === 0 || entries.length === 0) {
     return (
-      <div className="flex items-center justify-center h-44 text-slate-500 font-mono text-xs">
-        No protocol telemetry
+      <div
+        role="status"
+        className="flex flex-col items-center justify-center h-44 px-4 text-center bg-slate-950/40 rounded-lg border border-dashed border-slate-800 space-y-1.5"
+      >
+        <span className="text-slate-300 font-mono text-xs font-medium">No protocol telemetry recorded</span>
+        <span className="text-slate-500 text-[11px] leading-relaxed">
+          Connect a passive adapter in Pipeline Health to observe L4/L7 protocol distribution.
+        </span>
       </div>
     );
   }

@@ -1,11 +1,13 @@
 """
 AEGIS ONE — Phase 9 Outcomes, Evidence & Dashboard Summary API Endpoints
 """
+
 from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.orchestration import ApprovalStatus, ExecutionOutcome
 from backend.app.services.approval_service import approval_service
@@ -17,7 +19,7 @@ router = APIRouter(prefix="/orchestration", tags=["Orchestration Outcomes"])
 
 
 def _tenant_id(user: TokenPayload) -> str:
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+    return require_tenant_id(user)
 
 
 def _actor(user: TokenPayload) -> str:
@@ -45,8 +47,8 @@ async def record_run_outcome(
             analyst_notes=body.analyst_notes,
             evidence_links=body.evidence_links,
         )
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found") from exc
 
 
 @router.get("/evidence/{run_id}")
@@ -56,8 +58,8 @@ async def get_evidence_dossier(
 ) -> Dict[str, Any]:
     try:
         return await outcome_service.generate_report(run_id, _tenant_id(user))
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found") from exc
 
 
 @router.get("/dashboard/summary")
@@ -88,11 +90,13 @@ async def export_reports(
     tenant_id = _tenant_id(user)
     if format == "html":
         if not run_id:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="run_id required for HTML dossier export")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="run_id required for HTML dossier export"
+            )
         try:
             html_doc = await outcome_service.export_html(run_id, tenant_id)
-        except ValueError:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found") from exc
         return Response(content=html_doc, media_type="text/html")
 
     csv_data = await outcome_service.export_csv(tenant_id)

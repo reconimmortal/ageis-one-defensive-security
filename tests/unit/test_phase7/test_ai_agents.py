@@ -17,29 +17,28 @@ Covers:
 """
 
 from datetime import datetime, timezone
+
 import pytest
 
 from backend.app.models.siem import (
-    NormalizedSecurityEvent,
+    DetectionAlert,
     EventCategory,
     EventSeverity,
-    SecurityIncident,
     IncidentStatus,
-    DetectionAlert,
+    NormalizedSecurityEvent,
+    SecurityIncident,
 )
-from backend.app.services.risk_scoring import risk_scoring_engine
 from backend.app.services.ai_interfaces import (
     AgentAnalysisRequest,
     AgentAnalysisResponse,
-    AIRecommendation,
-    SecurityAgentType,
     DeterministicBaselineAgent,
     EndpointSecurityAgent,
     IdentitySecurityAgent,
-    ThreatIntelAgent,
     IncidentAnalysisAgent,
+    SecurityAgentType,
+    ThreatIntelAgent,
 )
-
+from backend.app.services.risk_scoring import risk_scoring_engine
 
 # ==============================================================================
 # Helpers
@@ -390,7 +389,7 @@ def test_baseline_agent_backward_compatibility():
         alert=alert,
         risk_score=60.0,
     )
-    resp = agent.analyze(request)
+    resp = _run(agent.analyze(request))
     assert isinstance(resp, AgentAnalysisResponse)
     assert resp.automated_actions_permitted is False
     assert resp.agent_type == SecurityAgentType.INCIDENT_ANALYSIS
@@ -401,3 +400,21 @@ def test_baseline_agent_synthesize_incident():
     resp = _run(DeterministicBaselineAgent().synthesize_incident(make_incident(risk_score=55.0)))
     assert isinstance(resp, AgentAnalysisResponse)
     assert resp.automated_actions_permitted is False
+
+
+@pytest.mark.asyncio
+async def test_baseline_agent_async_contract():
+    agent = DeterministicBaselineAgent()
+    request = AgentAnalysisRequest(
+        target_id="target_async_01",
+        target_type="alert",
+        risk_score=70.0,
+    )
+    resp = await agent.analyze(request)
+    assert isinstance(resp, AgentAnalysisResponse)
+    assert resp.target_id == "target_async_01"
+    assert resp.automated_actions_permitted is False
+
+    synth = await agent.synthesize_incident(make_incident(risk_score=55.0))
+    assert isinstance(synth, AgentAnalysisResponse)
+    assert synth.automated_actions_permitted is False

@@ -110,9 +110,7 @@ class BaselineManager:
         self._baseline_dir = baseline_dir
         self._baseline_dir.mkdir(parents=True, exist_ok=True)
         # Derive a dedicated HMAC key
-        self._hmac_key: bytes = hashlib.sha256(
-            (signing_secret + self.HMAC_KEY_SUFFIX).encode("utf-8")
-        ).digest()
+        self._hmac_key: bytes = hashlib.sha256((signing_secret + self.HMAC_KEY_SUFFIX).encode("utf-8")).digest()
 
     def _watch_dir_key(self, watch_path: Path) -> str:
         """Derive a filesystem-safe key for a monitored directory."""
@@ -301,8 +299,7 @@ class BaselineManager:
         try:
             payload = json.loads(raw_bytes.decode("utf-8"))
             entries: Dict[str, BaselineEntry] = {
-                k: BaselineEntry.from_dict(v)
-                for k, v in payload.get("entries", {}).items()
+                k: BaselineEntry.from_dict(v) for k, v in payload.get("entries", {}).items()
             }
             logger.info(f"Baseline loaded for {watch_path}: {len(entries)} entries (HMAC OK)")
             return entries, False

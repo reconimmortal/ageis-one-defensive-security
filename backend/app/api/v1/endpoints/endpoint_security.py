@@ -20,9 +20,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from backend.app.api.v1.endpoints.auth import get_current_user
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.services.endpoint_service import endpoint_service
+from backend.app.services.fim_siem_bridge import forward_fim_events_in_tx
+from backend.app.services.siem_service import siem_service
 
 logger = logging.getLogger("aegis.api.endpoints")
 
@@ -30,6 +33,7 @@ router = APIRouter()
 
 
 # --- Request & Response Schemas ---
+
 
 class EndpointRegistrationRequest(BaseModel):
     device_id: str = Field(description="Unique stable sensor device identifier")
@@ -48,6 +52,7 @@ class EndpointRegistrationResponse(BaseModel):
 
 class FIMEventPayload(BaseModel):
     """Single FIM event as submitted by an endpoint sensor."""
+
     event_id: Optional[str] = None
     schema_version: str = "1.0"
     event_type: str
@@ -66,10 +71,7 @@ class FIMEventPayload(BaseModel):
 
 
 class FIMEventBatchRequest(BaseModel):
-    events: List[FIMEventPayload] = Field(
-        max_length=500,
-        description="Batch of FIM events (max 500 per request)"
-    )
+    events: List[FIMEventPayload] = Field(max_length=500, description="Batch of FIM events (max 500 per request)")
 
 
 class FIMEventBatchResponse(BaseModel):
@@ -116,6 +118,7 @@ class FIMEventSummary(BaseModel):
 
 # --- Endpoints ---
 
+
 @router.post(
     "/endpoints/register",
     response_model=EndpointRegistrationResponse,
@@ -134,6 +137,16 @@ async def register_endpoint(
     """
     tenant_id = getattr(current_user, "tenant_id", "default-tenant")
     created, msg, record = endpoint_service.register_endpoint(
+        device_id=payload.device_id,
+        hostname=payload.hostname,
+        platform_name=payload.platform_name,
+        platform_version=payload.platform_version,
+        sensor_version=payload.sensor_version,
+        registered_at=payload.registered_at,
+        tenant_id=tenant_id,
+        actor_email=current_user.email,
+    )
+    await endpoint_service.persist_endpoint(
         device_id=payload.device_id,
         hostname=payload.hostname,
         platform_name=payload.platform_name,
@@ -169,21 +182,45 @@ async def ingest_fim_events(
     - Bounded storage (oldest events evicted at capacity)
     """
     if not payload.events:
-        return FIMEventBatchResponse(
-            accepted=0, rejected=0, message="No events in batch."
-        )
+        return FIMEventBatchResponse(accepted=0, rejected=0, message="No events in batch.")
 
-    tenant_id = getattr(current_user, "tenant_id", "default-tenant")
+    tenant_id = require_tenant_id(current_user)
     # Group events by device_id for processing
     device_id = payload.events[0].device_id
     raw_events = [e.model_dump() for e in payload.events]
 
+    _, recent_tenant_events = siem_service.get_events(tenant_id=tenant_id, limit=50)
+    async with AsyncSessionLocal() as session:
+        async with session.begin():
+            newly_persisted_fim = await endpoint_service.persist_fim_events(
+                device_id=device_id,
+                events=raw_events,
+                tenant_id=tenant_id,
+                session=session,
+                return_inserted=True,
+            )
+            bridged_events, bridged_alerts, bridged_incidents = await forward_fim_events_in_tx(
+                session=session,
+                newly_persisted_fim=newly_persisted_fim,
+                tenant_id=tenant_id,
+                recent_tenant_events=recent_tenant_events,
+                events_by_id=siem_service._events_by_id,
+            )
+
+    # Update in-memory caches ONLY after the PostgreSQL transaction commits
     accepted, rejected = endpoint_service.store_fim_events(
         device_id=device_id,
         events=raw_events,
         tenant_id=tenant_id,
         actor_email=current_user.email,
     )
+    if bridged_events:
+        siem_service.register_committed_bundle(
+            events=bridged_events,
+            alerts=bridged_alerts,
+            incidents=bridged_incidents,
+            tenant_id=tenant_id,
+        )
 
     return FIMEventBatchResponse(
         accepted=accepted,
@@ -207,6 +244,10 @@ async def sensor_health(
     endpoint = endpoint_service.get_endpoint(payload.device_id, tenant_id=tenant_id)
     if endpoint:
         endpoint.touch()
+    await endpoint_service.persist_heartbeat(
+        device_id=payload.device_id,
+        tenant_id=tenant_id,
+    )
     logger.info(
         f"Health report from {payload.device_id} (tenant {tenant_id}): "
         f"uptime={payload.uptime_seconds}s, "
@@ -221,9 +262,7 @@ async def sensor_health(
     tags=["Endpoint Security"],
 )
 async def list_endpoints(
-    current_user: TokenPayload = Depends(
-        require_permission(PermissionCode.ASSETS_READ)
-    ),
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> Dict[str, Any]:
     """List registered endpoint sensors for the caller's tenant.
 
@@ -244,9 +283,7 @@ async def list_endpoints(
 )
 async def get_endpoint(
     device_id: str,
-    current_user: TokenPayload = Depends(
-        require_permission(PermissionCode.ASSETS_READ)
-    ),
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> Dict[str, Any]:
     """Get details for a specific endpoint within the caller's tenant."""
     tenant_id = getattr(current_user, "tenant_id", "default-tenant")
@@ -270,9 +307,7 @@ async def query_fim_events(
     severity: Optional[str] = Query(None, description="Filter by severity"),
     limit: int = Query(100, ge=1, le=1000, description="Max results to return"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
-    current_user: TokenPayload = Depends(
-        require_permission(PermissionCode.ALERTS_READ)
-    ),
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> Dict[str, Any]:
     """Query FIM security events within the caller's tenant.
 

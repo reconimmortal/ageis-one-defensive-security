@@ -13,6 +13,38 @@ jobs:
   backend:
     name: Backend Quality & Tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aegis_ci
+          POSTGRES_PASSWORD: aegis_ci_test_password
+          POSTGRES_DB: aegis_rls_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aegis_ci -d aegis_rls_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 3s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +70,33 @@ jobs:
 
       - name: Pytest
         run: pytest
+
+      - name: PostgreSQL 16 migrations & RLS tests
+        env:
+          DATABASE_URL_OVERRIDE: postgresql+asyncpg://aegis_ci:aegis_ci_test_password@127.0.0.1:5432/aegis_rls_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://aegis_ci:aegis_ci_test_password@127.0.0.1:5432/aegis_rls_ci
+          PGPASSWORD: aegis_ci_test_password
+        run: |
+          python -c "
+          import asyncio
+          from backend.app.db.migrations.manager import MigrationManager
+          from backend.app.db.session import engine
+          async def migrate():
+              m = MigrationManager()
+              await m.apply_phase6_migration(engine)
+              await m.apply_phase7_migration(engine)
+              await m.apply_phase8_migration(engine)
+              await m.apply_phase8_ndr_core_migration(engine)
+              await m.apply_phase9_migration(engine)
+              await m.apply_phase10b_migration(engine)
+              await m.apply_phase11_audit_migration(engine)
+              for mid in [f'{i:04d}' for i in range(13, 24)]:
+                  await m.execute_migration(engine, mid, 'up')
+              await engine.dispose()
+          asyncio.run(migrate())
+          "
+          psql -h 127.0.0.1 -U aegis_ci -d aegis_rls_ci -c "CREATE ROLE aegis_rls_tester NOLOGIN NOBYPASSRLS; GRANT USAGE ON SCHEMA public TO aegis_rls_tester; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO aegis_rls_tester;"
+          pytest tests/integration/test_pg_rls_enforcement.py -v
 
   frontend:
     name: Frontend Lint & Build

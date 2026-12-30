@@ -1,7 +1,7 @@
 # AEGIS ONE — Risk Register
 
-**Risk Management Framework:** Aligned with NIST AI RMF, ISO/IEC 27005, and OWASP ASVS.  
-**Severity Calculation:** $\text{Risk Score} = \text{Likelihood (1-5)} \times \text{Impact (1-5)}$  
+**Risk Management Framework:** Aligned with NIST AI RMF, ISO/IEC 27005, and OWASP ASVS.
+**Severity Calculation:** $\text{Risk Score} = \text{Likelihood (1-5)} \times \text{Impact (1-5)}$
 - Low: 1–5 | Medium: 6–11 | High: 12–19 | Critical: 20–25
 
 ---

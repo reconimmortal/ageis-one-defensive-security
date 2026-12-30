@@ -1,5 +1,6 @@
 """HTTP-level route-path tests verifying Phase 9 routes resolve once under /api/v1."""
 import pytest
+
 from backend.app.main import app
 
 

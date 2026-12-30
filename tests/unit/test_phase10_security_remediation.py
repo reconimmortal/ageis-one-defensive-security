@@ -8,16 +8,15 @@ Verifies:
 
 import uuid
 from datetime import datetime, timezone
+
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 
-from backend.app.main import app
 from backend.app.audit.service import audit_service
 from backend.app.core.security import create_access_token
-from backend.app.services.endpoint_service import endpoint_service
+from backend.app.main import app
 from backend.app.services.iam_service import iam_service
-
 
 # --- Fixtures ---
 

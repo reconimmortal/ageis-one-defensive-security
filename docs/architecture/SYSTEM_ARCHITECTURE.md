@@ -1,7 +1,7 @@
 # AEGIS ONE — System Architecture Specification
 
-**Document Version:** 1.0.0  
-**Status:** Approved  
+**Document Version:** 1.0.0
+**Status:** Approved
 **Alignment:** ADR-0001, ADR-0002, ADR-0003
 
 ---

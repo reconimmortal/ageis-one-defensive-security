@@ -9,6 +9,7 @@ All templates:
 - require_approval=True on all mutating steps
 - use only AllowedActionType values
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -95,10 +96,28 @@ _SYSTEM_TEMPLATES["TPL-001"] = _make_template(
         ConditionRule(field="confidence", operator=ConditionOperator.GTE, value=0.7),
     ],
     steps=[
-        _make_step("s1", "Read SIEM Incident Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False),
-        _make_step("s2", "Read Attack Path Graph", AllowedActionType.READ_GRAPH_ATTACK_PATHS, is_mutating=False, requires_approval=False),
-        _make_step("s3", "Annotate Incident as Triaged", AllowedActionType.SIEM_ANNOTATE_INCIDENT, is_mutating=True, requires_approval=True,
-                   parameters={"annotation": "Triaged via TPL-001 — awaiting analyst review"}),
+        _make_step(
+            "s1",
+            "Read SIEM Incident Context",
+            AllowedActionType.READ_SIEM_CONTEXT,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s2",
+            "Read Attack Path Graph",
+            AllowedActionType.READ_GRAPH_ATTACK_PATHS,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s3",
+            "Annotate Incident as Triaged",
+            AllowedActionType.SIEM_ANNOTATE_INCIDENT,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"annotation": "Triaged via TPL-001 — awaiting analyst review"},
+        ),
     ],
 )
 
@@ -112,12 +131,36 @@ _SYSTEM_TEMPLATES["TPL-002"] = _make_template(
         ConditionRule(field="confidence", operator=ConditionOperator.GTE, value=0.8),
     ],
     steps=[
-        _make_step("s1", "Read SIEM Context for IoC", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False),
-        _make_step("s2", "Read Network Investigation", AllowedActionType.READ_NETWORK_INVESTIGATION, is_mutating=False, requires_approval=False),
-        _make_step("s3", "Annotate SIEM Incident", AllowedActionType.SIEM_ANNOTATE_INCIDENT, is_mutating=True, requires_approval=True,
-                   parameters={"annotation": "IoC match confirmed — advisory from TPL-002"}),
-        _make_step("s4", "Create ITSM Advisory Ticket", AllowedActionType.CREATE_ITSM_ADVISORY_TICKET, is_mutating=True, requires_approval=True,
-                   parameters={"priority": "HIGH", "summary": "IoC match advisory — analyst review required"}),
+        _make_step(
+            "s1",
+            "Read SIEM Context for IoC",
+            AllowedActionType.READ_SIEM_CONTEXT,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s2",
+            "Read Network Investigation",
+            AllowedActionType.READ_NETWORK_INVESTIGATION,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s3",
+            "Annotate SIEM Incident",
+            AllowedActionType.SIEM_ANNOTATE_INCIDENT,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"annotation": "IoC match confirmed — advisory from TPL-002"},
+        ),
+        _make_step(
+            "s4",
+            "Create ITSM Advisory Ticket",
+            AllowedActionType.CREATE_ITSM_ADVISORY_TICKET,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"priority": "HIGH", "summary": "IoC match advisory — analyst review required"},
+        ),
     ],
 )
 
@@ -132,10 +175,28 @@ _SYSTEM_TEMPLATES["TPL-003"] = _make_template(
         ConditionRule(field="is_authentic", operator=ConditionOperator.EQ, value=True),
     ],
     steps=[
-        _make_step("s1", "Read Network Investigation", AllowedActionType.READ_NETWORK_INVESTIGATION, is_mutating=False, requires_approval=False),
-        _make_step("s2", "Read Attack Paths", AllowedActionType.READ_GRAPH_ATTACK_PATHS, is_mutating=False, requires_approval=False),
-        _make_step("s3", "Flag Asset for Advisory Review", AllowedActionType.NETWORK_FLAG_ASSET_ADVISORY, is_mutating=True, requires_approval=True,
-                   parameters={"reason": "Network anomaly detected — advisory flag via TPL-003"}),
+        _make_step(
+            "s1",
+            "Read Network Investigation",
+            AllowedActionType.READ_NETWORK_INVESTIGATION,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s2",
+            "Read Attack Paths",
+            AllowedActionType.READ_GRAPH_ATTACK_PATHS,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s3",
+            "Flag Asset for Advisory Review",
+            AllowedActionType.NETWORK_FLAG_ASSET_ADVISORY,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"reason": "Network anomaly detected — advisory flag via TPL-003"},
+        ),
     ],
 )
 
@@ -149,11 +210,25 @@ _SYSTEM_TEMPLATES["TPL-004"] = _make_template(
         ConditionRule(field="epistemic_category", operator=ConditionOperator.EQ, value="SYNTHETIC_DECOY"),
     ],
     steps=[
-        _make_step("s1", "Read SIEM Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False),
-        _make_step("s2", "Annotate SIEM Incident", AllowedActionType.SIEM_ANNOTATE_INCIDENT, is_mutating=True, requires_approval=True,
-                   parameters={"annotation": "Honeytoken interaction detected — advisory from TPL-004"}),
-        _make_step("s3", "Revoke Compromised Honeytoken", AllowedActionType.DECEPTION_REVOKE_HONEYTOKEN, is_mutating=True, requires_approval=True,
-                   parameters={"reason": "Honeytoken interacted with — revoked by TPL-004"}),
+        _make_step(
+            "s1", "Read SIEM Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False
+        ),
+        _make_step(
+            "s2",
+            "Annotate SIEM Incident",
+            AllowedActionType.SIEM_ANNOTATE_INCIDENT,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"annotation": "Honeytoken interaction detected — advisory from TPL-004"},
+        ),
+        _make_step(
+            "s3",
+            "Revoke Compromised Honeytoken",
+            AllowedActionType.DECEPTION_REVOKE_HONEYTOKEN,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"reason": "Honeytoken interacted with — revoked by TPL-004"},
+        ),
     ],
 )
 
@@ -168,12 +243,32 @@ _SYSTEM_TEMPLATES["TPL-005"] = _make_template(
         ConditionRule(field="confidence", operator=ConditionOperator.GTE, value=0.85),
     ],
     steps=[
-        _make_step("s1", "Read SIEM Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False),
-        _make_step("s2", "Read Attack Paths", AllowedActionType.READ_GRAPH_ATTACK_PATHS, is_mutating=False, requires_approval=False),
-        _make_step("s3", "Add Lateral Movement Annotation", AllowedActionType.GRAPH_ADD_ANNOTATION, is_mutating=True, requires_approval=True,
-                   parameters={"label": "LATERAL_MOVEMENT_ADVISORY", "note": "Annotated by TPL-005"}),
-        _make_step("s4", "Create ITSM Critical Advisory Ticket", AllowedActionType.CREATE_ITSM_ADVISORY_TICKET, is_mutating=True, requires_approval=True,
-                   parameters={"priority": "CRITICAL", "summary": "Lateral movement advisory — immediate analyst attention"}),
+        _make_step(
+            "s1", "Read SIEM Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False
+        ),
+        _make_step(
+            "s2",
+            "Read Attack Paths",
+            AllowedActionType.READ_GRAPH_ATTACK_PATHS,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s3",
+            "Add Lateral Movement Annotation",
+            AllowedActionType.GRAPH_ADD_ANNOTATION,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"label": "LATERAL_MOVEMENT_ADVISORY", "note": "Annotated by TPL-005"},
+        ),
+        _make_step(
+            "s4",
+            "Create ITSM Critical Advisory Ticket",
+            AllowedActionType.CREATE_ITSM_ADVISORY_TICKET,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"priority": "CRITICAL", "summary": "Lateral movement advisory — immediate analyst attention"},
+        ),
     ],
 )
 
@@ -185,11 +280,35 @@ _SYSTEM_TEMPLATES["TPL-006"] = _make_template(
     trigger_domain=TriggerSourceDomain.MANUAL,
     trigger_conditions=[],
     steps=[
-        _make_step("s1", "Read SIEM Incident Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False),
-        _make_step("s2", "Read Attack Path Graph", AllowedActionType.READ_GRAPH_ATTACK_PATHS, is_mutating=False, requires_approval=False),
-        _make_step("s3", "Read Network Investigation", AllowedActionType.READ_NETWORK_INVESTIGATION, is_mutating=False, requires_approval=False),
-        _make_step("s4", "Annotate SIEM with Enrichment Summary", AllowedActionType.SIEM_ANNOTATE_INCIDENT, is_mutating=True, requires_approval=True,
-                   parameters={"annotation": "Multi-domain enrichment complete — see advisory for details"}),
+        _make_step(
+            "s1",
+            "Read SIEM Incident Context",
+            AllowedActionType.READ_SIEM_CONTEXT,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s2",
+            "Read Attack Path Graph",
+            AllowedActionType.READ_GRAPH_ATTACK_PATHS,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s3",
+            "Read Network Investigation",
+            AllowedActionType.READ_NETWORK_INVESTIGATION,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s4",
+            "Annotate SIEM with Enrichment Summary",
+            AllowedActionType.SIEM_ANNOTATE_INCIDENT,
+            is_mutating=True,
+            requires_approval=True,
+            parameters={"annotation": "Multi-domain enrichment complete — see advisory for details"},
+        ),
     ],
 )
 
@@ -201,9 +320,23 @@ _SYSTEM_TEMPLATES["TPL-007"] = _make_template(
     trigger_domain=TriggerSourceDomain.MANUAL,
     trigger_conditions=[],
     steps=[
-        _make_step("s1", "Read SIEM Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False),
-        _make_step("s2", "Read Attack Paths", AllowedActionType.READ_GRAPH_ATTACK_PATHS, is_mutating=False, requires_approval=False),
-        _make_step("s3", "Read Network Investigation", AllowedActionType.READ_NETWORK_INVESTIGATION, is_mutating=False, requires_approval=False),
+        _make_step(
+            "s1", "Read SIEM Context", AllowedActionType.READ_SIEM_CONTEXT, is_mutating=False, requires_approval=False
+        ),
+        _make_step(
+            "s2",
+            "Read Attack Paths",
+            AllowedActionType.READ_GRAPH_ATTACK_PATHS,
+            is_mutating=False,
+            requires_approval=False,
+        ),
+        _make_step(
+            "s3",
+            "Read Network Investigation",
+            AllowedActionType.READ_NETWORK_INVESTIGATION,
+            is_mutating=False,
+            requires_approval=False,
+        ),
     ],
 )
 
@@ -211,6 +344,7 @@ _SYSTEM_TEMPLATES["TPL-007"] = _make_template(
 # ---------------------------------------------------------------------------
 # Template Registry Accessors
 # ---------------------------------------------------------------------------
+
 
 def get_all_templates() -> Dict[str, PlaybookDefinition]:
     """Return all system templates (read-only)."""

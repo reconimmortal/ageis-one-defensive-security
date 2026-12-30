@@ -16,7 +16,24 @@ import logging
 import time
 from typing import Any, Dict, Optional, Tuple
 from urllib import error as urllib_error
+from urllib import parse as urllib_parse
 from urllib import request as urllib_request
+
+ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
+
+
+def _validate_http_url(url: str) -> str:
+    """Validate that url uses http/https and has a network location."""
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("Sensor backend URL must be a non-empty string.")
+    parsed = urllib_parse.urlparse(url.strip())
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ALLOWED_URL_SCHEMES:
+        raise ValueError(f"Unsupported URL scheme '{parsed.scheme}'; only http/https allowed.")
+    if not parsed.netloc:
+        raise ValueError("Malformed URL: missing host/netloc.")
+    return url.strip()
+
 
 logger = logging.getLogger("aegis.sensor.comms")
 
@@ -43,7 +60,8 @@ class SensorCommsClient:
         timeout: int = REQUEST_TIMEOUT,
         verify_tls: bool = True,
     ):
-        self._base = backend_url.rstrip("/") + api_prefix
+        validated_base = _validate_http_url(backend_url).rstrip("/")
+        self._base = validated_base + api_prefix
         self._sensor_token: Optional[str] = sensor_token
         self._timeout = timeout
         self._verify_tls = verify_tls
@@ -73,7 +91,7 @@ class SensorCommsClient:
         Returns (status_code, response_body_dict).
         status_code = -1 on network/connection failure.
         """
-        url = f"{self._base}{endpoint}"
+        url = _validate_http_url(f"{self._base}{endpoint}")
         body: Optional[bytes] = None
         if payload is not None:
             body = json.dumps(payload).encode("utf-8")
@@ -83,13 +101,14 @@ class SensorCommsClient:
 
         for attempt in range(MAX_RETRIES):
             try:
-                req = urllib_request.Request(
+                req = urllib_request.Request(  # noqa: S310 — scheme validated to http/https above
                     url,
                     data=body,
                     headers=self._make_headers(),
                     method=method,
                 )
-                with urllib_request.urlopen(req, timeout=self._timeout) as resp:
+                # Scheme strictly validated to http/https by _validate_http_url above
+                with urllib_request.urlopen(req, timeout=self._timeout) as resp:  # nosec B310  # noqa: S310
                     status = resp.status
                     try:
                         resp_body = json.loads(resp.read().decode("utf-8"))
@@ -104,9 +123,7 @@ class SensorCommsClient:
                 except Exception:
                     resp_body = None
                 if exc.code < 500:
-                    logger.warning(
-                        f"Backend returned {exc.code} for {method} {endpoint}"
-                    )
+                    logger.warning(f"Backend returned {exc.code} for {method} {endpoint}")
                     return exc.code, resp_body
                 last_error = f"HTTP {exc.code}"
                 logger.warning(f"Server error on attempt {attempt+1}: {exc.code}")
@@ -119,9 +136,7 @@ class SensorCommsClient:
                 time.sleep(delay)
                 delay = min(delay * 2, 30.0)
 
-        logger.error(
-            f"All {MAX_RETRIES} attempts failed for {method} {endpoint}: {last_error}"
-        )
+        logger.error(f"All {MAX_RETRIES} attempts failed for {method} {endpoint}: {last_error}")
         return -1, None
 
     def register_endpoint(self, identity_dict: Dict[str, Any]) -> Tuple[bool, str]:

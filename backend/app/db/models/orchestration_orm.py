@@ -6,6 +6,7 @@ All tables carry tenant_id as an indexed column for isolation.
 Uses portable column types (VARCHAR/TEXT/INTEGER/REAL/BOOLEAN/DATETIME)
 compatible with both SQLite (testing) and PostgreSQL (production).
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -20,7 +21,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -72,7 +73,9 @@ class OrchPlaybookVersion(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     version_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    playbook_id: Mapped[str] = mapped_column(String(64), ForeignKey("orch_playbooks.playbook_id"), nullable=False, index=True)
+    playbook_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("orch_playbooks.playbook_id"), nullable=False, index=True
+    )
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     definition_json: Mapped[str] = mapped_column(Text, nullable=False)  # JSON snapshot
@@ -160,7 +163,9 @@ class OrchStepAttempt(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     attempt_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    run_id: Mapped[str] = mapped_column(String(64), ForeignKey("orch_execution_runs.run_id"), nullable=False, index=True)
+    run_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("orch_execution_runs.run_id"), nullable=False, index=True
+    )
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     step_id: Mapped[str] = mapped_column(String(64), nullable=False)
     action_type: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -201,7 +206,9 @@ class OrchExecutionOutcome(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     outcome_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    run_id: Mapped[str] = mapped_column(String(64), ForeignKey("orch_execution_runs.run_id"), nullable=False, index=True)
+    run_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("orch_execution_runs.run_id"), nullable=False, index=True
+    )
     playbook_id: Mapped[str] = mapped_column(String(64), nullable=False)
     overall_status: Mapped[str] = mapped_column(String(32), nullable=False)
     steps_succeeded: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

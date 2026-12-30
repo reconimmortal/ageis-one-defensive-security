@@ -8,20 +8,20 @@ Safety invariants:
 - OBSERVED_FACT epistemic category required for certain high-confidence gates
 - No code execution, no dynamic expression evaluation
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
 from datetime import datetime
-from typing import Any, List
+from typing import Any, Dict, Union
 
 from backend.app.models.orchestration import (
     ConditionEvaluationResult,
     ConditionMatchResult,
     ConditionOperator,
     ConditionRule,
-    EpistemicCategory,
     PlaybookDefinition,
     TriggerEnvelope,
 )
@@ -96,7 +96,9 @@ class ConditionEvaluator:
         if len(unmet) > 0:
             # Check if we have insufficient evidence (missing required field)
             has_missing = any("None" in u or "missing" in u.lower() for u in unmet)
-            overall = ConditionMatchResult.INSUFFICIENT_EVIDENCE if has_missing else ConditionMatchResult.CONDITION_NOT_MET
+            overall = (
+                ConditionMatchResult.INSUFFICIENT_EVIDENCE if has_missing else ConditionMatchResult.CONDITION_NOT_MET
+            )
         elif len(playbook.trigger_conditions) == 0:
             # No conditions = always match (manual playbooks)
             overall = ConditionMatchResult.MATCHED
@@ -116,9 +118,9 @@ class ConditionEvaluator:
             evaluated_at=datetime.utcnow(),
         )
 
-    def _extract_trigger_attributes(self, trigger: TriggerEnvelope) -> dict:
+    def _extract_trigger_attributes(self, trigger: TriggerEnvelope) -> Dict[str, Union[str, int, float, bool, None]]:
         """Extract evaluable attributes from a trigger envelope."""
-        attrs = {}
+        attrs: Dict[str, Union[str, int, float, bool, None]] = {}
         # First-class trigger fields
         attrs["severity"] = trigger.severity
         attrs["confidence"] = trigger.confidence

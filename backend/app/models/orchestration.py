@@ -8,6 +8,7 @@ Safety boundaries enforced at model layer:
 - Sensitive fields are excluded from serialization
 - All tenant-scoped entities carry tenant_id as first-class field
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -15,14 +16,14 @@ import json
 from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator, model_validator
-
 
 # ---------------------------------------------------------------------------
 # Core Enumerations
 # ---------------------------------------------------------------------------
+
 
 class PlaybookLifecycleState(str, Enum):
     DRAFT = "DRAFT"
@@ -66,6 +67,7 @@ class StepStatus(str, Enum):
 
 class AllowedActionType(str, Enum):
     """Closed allowlist — ONLY these 8 action types may execute."""
+
     READ_SIEM_CONTEXT = "READ_SIEM_CONTEXT"
     READ_GRAPH_ATTACK_PATHS = "READ_GRAPH_ATTACK_PATHS"
     READ_NETWORK_INVESTIGATION = "READ_NETWORK_INVESTIGATION"
@@ -104,7 +106,7 @@ class ConnectorDomain(str, Enum):
 class ConnectorAuthMode(str, Enum):
     NONE = "NONE"
     API_KEY = "API_KEY"
-    BEARER_TOKEN = "BEARER_TOKEN"
+    BEARER_TOKEN = "BEARER_TOKEN"  # nosec B105 - Enum identifier for auth mode, not a credential  # noqa: S105
     HMAC_SIGNED = "HMAC_SIGNED"
 
 
@@ -130,6 +132,7 @@ class ConditionMatchResult(str, Enum):
 # Tenant Orchestration Policy
 # ---------------------------------------------------------------------------
 
+
 class TenantOrchestrationPolicy(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -151,6 +154,7 @@ class TenantOrchestrationPolicy(BaseModel):
 # ---------------------------------------------------------------------------
 # Playbook Step & Definition
 # ---------------------------------------------------------------------------
+
 
 class ConditionRule(BaseModel):
     model_config = {"extra": "forbid"}
@@ -228,6 +232,7 @@ class PlaybookVersion(BaseModel):
 # Trigger Envelope
 # ---------------------------------------------------------------------------
 
+
 class TriggerEnvelope(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -251,6 +256,7 @@ class TriggerEnvelope(BaseModel):
 # Condition Evaluation
 # ---------------------------------------------------------------------------
 
+
 class ConditionEvaluationResult(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -268,6 +274,7 @@ class ConditionEvaluationResult(BaseModel):
 # ---------------------------------------------------------------------------
 # Dry Run Preview
 # ---------------------------------------------------------------------------
+
 
 class PlannedStep(BaseModel):
     model_config = {"extra": "forbid"}
@@ -303,14 +310,17 @@ class DryRunPreview(BaseModel):
 
     @model_validator(mode="after")
     def assert_simulated(self) -> "DryRunPreview":
-        assert self.is_simulated is True, "DryRunPreview must always have is_simulated=True"
-        assert self.execution_mode == "DRY_RUN", "DryRunPreview must always have execution_mode=DRY_RUN"
+        if self.is_simulated is not True:
+            raise ValueError("DryRunPreview must always have is_simulated=True")
+        if self.execution_mode != "DRY_RUN":
+            raise ValueError("DryRunPreview must always have execution_mode=DRY_RUN")
         return self
 
 
 # ---------------------------------------------------------------------------
 # Approval Record
 # ---------------------------------------------------------------------------
+
 
 class ApprovalRecord(BaseModel):
     model_config = {"extra": "forbid"}
@@ -337,6 +347,7 @@ class ApprovalRecord(BaseModel):
 # ---------------------------------------------------------------------------
 # Execution Run & Step Attempt
 # ---------------------------------------------------------------------------
+
 
 class StepAttempt(BaseModel):
     model_config = {"extra": "forbid"}
@@ -380,6 +391,7 @@ class ExecutionRun(BaseModel):
 # Connector Registration
 # ---------------------------------------------------------------------------
 
+
 class ConnectorRegistration(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -403,6 +415,7 @@ class ConnectorRegistration(BaseModel):
 # ---------------------------------------------------------------------------
 # Execution Outcome
 # ---------------------------------------------------------------------------
+
 
 class ExecutionOutcome(BaseModel):
     model_config = {"extra": "forbid"}
@@ -428,6 +441,7 @@ class ExecutionOutcome(BaseModel):
 # ---------------------------------------------------------------------------
 # Utility: compute plan_digest
 # ---------------------------------------------------------------------------
+
 
 def compute_plan_digest(
     tenant_id: str,

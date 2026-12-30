@@ -1,7 +1,7 @@
 # AEGIS ONE — Platform Security Requirements & Controls
 
-**Document Version:** 1.0.0  
-**Status:** Approved  
+**Document Version:** 1.0.0
+**Status:** Approved
 **Alignment:** OWASP ASVS v4.0.3 Level 2, NIST SSDF SP 800-218
 
 ---

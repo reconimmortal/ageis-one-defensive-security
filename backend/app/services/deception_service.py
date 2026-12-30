@@ -8,33 +8,53 @@ Implements:
 - Cryptographic HMAC-SHA256 audit ledger integration
 - Strict multi-tenant isolation and HITL non-autonomous safety guarantees
 """
-import hmac
+
 import hashlib
+import hmac
+import secrets
 import time
 import uuid
-import secrets
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, Optional, Tuple
 
+from backend.app.audit.service import audit_service
+from backend.app.core.config import settings
 from backend.app.models.deception import (
-    DecoyAssetRecord,
-    DecoyCreateRequest,
-    DecoyStatus,
-    DecoyType,
-    HoneytokenRecord,
-    HoneytokenCreateRequest,
-    HoneytokenStatus,
-    HoneytokenType,
     DeceptionInteractionEvent,
     DeceptionInteractionRecord,
     DeceptionOverviewMetrics,
+    DecoyAssetRecord,
+    DecoyCreateRequest,
+    DecoyStatus,
+    HoneytokenCreateRequest,
+    HoneytokenRecord,
+    HoneytokenStatus,
+    HoneytokenType,
 )
-from backend.app.audit.service import audit_service
 from backend.app.services.siem_service import siem_service
 
 
+def _resolve_canary_hmac_key(explicit_salt: Optional[str]) -> bytes:
+    """Resolve a stable, domain-separated HMAC key for canary signatures and audit seals."""
+    if explicit_salt is not None:
+        cleaned = explicit_salt.strip()
+        if len(cleaned) < 16:
+            raise ValueError("DeceptionService secret_salt must be at least 16 characters.")
+        return cleaned.encode("utf-8")
+
+    env = settings.AEGIS_ENV.lower()
+    master = settings.AEGIS_SECRET_KEY.get_secret_value()
+    is_weak_or_placeholder = master.startswith("replace-with-") or len(master) < 32 or len(set(master)) < 16
+    if env in {"production", "staging"} and is_weak_or_placeholder:
+        raise ValueError(
+            "AEGIS_SECRET_KEY must be configured with a high-entropy secret in staging/production for DeceptionService."
+        )
+    # Dev/test fallback uses domain-separated SHA-256 derivation of AEGIS_SECRET_KEY (never a hardcoded literal).
+    return hashlib.sha256(f"aegis-deception-canary:{master}".encode("utf-8")).digest()
+
+
 class DeceptionService:
-    def __init__(self, secret_salt: str = "AEGIS_DECEPTION_CANARY_SALT_SECURE_2026"):
-        self.secret_salt = secret_salt.encode("utf-8")
+    def __init__(self, secret_salt: Optional[str] = None):
+        self.secret_salt = _resolve_canary_hmac_key(secret_salt)
         # In-memory storage partitioned by tenant_id
         # { tenant_id: { decoy_id: DecoyAssetRecord } }
         self._decoys: Dict[str, Dict[str, DecoyAssetRecord]] = {}
@@ -55,6 +75,16 @@ class DeceptionService:
         """Cryptographic HMAC audit seal for interaction evidence immutability."""
         msg = f"{record_id}:{tenant_id}:{payload_hash}".encode("utf-8")
         return hmac.new(self.secret_salt, msg, hashlib.sha256).hexdigest()
+
+    def verify_canary_signature(self, tenant_id: str, token_type: str, seed: str, signature: str) -> bool:
+        """Constant-time verification of a canary breadcrumb signature."""
+        expected = self._generate_canary_signature(tenant_id, token_type, seed)
+        return hmac.compare_digest(expected, signature)
+
+    def verify_audit_seal(self, record_id: str, tenant_id: str, payload_hash: str, seal: str) -> bool:
+        """Constant-time verification of a deception interaction audit seal."""
+        expected = self._sign_audit_seal(record_id, tenant_id, payload_hash)
+        return hmac.compare_digest(expected, seal)
 
     # --- Decoy Asset Management ---
 
@@ -102,7 +132,9 @@ class DeceptionService:
 
     # --- Honeytoken Generation & Management ---
 
-    def create_honeytoken(self, tenant_id: str, request: HoneytokenCreateRequest, user_id: str = "system") -> HoneytokenRecord:
+    def create_honeytoken(
+        self, tenant_id: str, request: HoneytokenCreateRequest, user_id: str = "system"
+    ) -> HoneytokenRecord:
         """Generates a purely synthetic honeytoken with an embedded canary signature."""
         if tenant_id not in self._honeytokens:
             self._honeytokens[tenant_id] = {}
@@ -187,7 +219,9 @@ class DeceptionService:
 
     # --- Deception Interaction Event Ingestion & Correlation ---
 
-    def ingest_interaction(self, tenant_id: str, event: DeceptionInteractionEvent, user_id: str = "deception_collector") -> DeceptionInteractionRecord:
+    def ingest_interaction(
+        self, tenant_id: str, event: DeceptionInteractionEvent, user_id: str = "deception_collector"
+    ) -> DeceptionInteractionRecord:
         """
         Ingests decoy or honeytoken interaction, validates egress-denial safety,
         truncates payload (64KB), signs audit seal, and triggers RULE-015 in SIEM.
@@ -231,7 +265,12 @@ class DeceptionService:
             src_ip=event.src_ip,
             src_port=event.src_port or 0,
             protocol=event.protocol,
-            simulated_service=event.simulated_service or (matched_decoy.simulated_services[0] if matched_decoy and matched_decoy.simulated_services else "TCP_BANNER"),
+            simulated_service=event.simulated_service
+            or (
+                matched_decoy.simulated_services[0]
+                if matched_decoy and matched_decoy.simulated_services
+                else "TCP_BANNER"
+            ),
             captured_payload=event.captured_payload,
             headers=event.headers,
             rule_id="RULE-015",

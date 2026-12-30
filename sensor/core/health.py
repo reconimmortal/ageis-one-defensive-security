@@ -5,13 +5,10 @@ Never exposes credentials, tokens, or sensitive paths in health payloads.
 """
 
 import logging
-import os
 import platform
 import queue
-import socket
 import threading
 import time
-from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from sensor.fim.event_schema import FIMEvent, FIMEventSeverity, FIMEventType

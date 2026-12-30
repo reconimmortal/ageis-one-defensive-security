@@ -11,18 +11,32 @@ import sys
 from datetime import datetime, timezone
 from typing import Any, Dict
 
-
 # Sensitive parameter masking patterns (OWASP ASVS Logging Protection)
 REDACTION_PATTERNS = [
-    re.compile(r"(password|passwd|secret|token|api_key|authorization|bearer)\s*[:=]\s*['\"]?([^'\",\s]+)['\"]?", re.IGNORECASE),
+    re.compile(
+        r"(password|passwd|secret|token|api_key|authorization|bearer)\s*[:=]\s*['\"]?([^'\",\s]+)['\"]?", re.IGNORECASE
+    ),
 ]
 
 SENSITIVE_FIELD_NAMES = {
-    "password", "secret", "token", "access_token", "refresh_token",
-    "api_key", "authorization", "private_key", "credential", "mfa_secret",
+    "password",
+    "secret",
+    "token",
+    "access_token",
+    "refresh_token",
+    "api_key",
+    "authorization",
+    "private_key",
+    "credential",
+    "mfa_secret",
     # Phase 9 orchestration / connector secrets
-    "client_secret", "webhook_secret", "signing_key", "encrypted_secret",
-    "secret_ciphertext", "api_key_hash", "connector_secret",
+    "client_secret",
+    "webhook_secret",
+    "signing_key",
+    "encrypted_secret",
+    "secret_ciphertext",
+    "api_key_hash",
+    "connector_secret",
 }
 
 
@@ -30,8 +44,7 @@ def mask_sensitive_data(val: Any) -> Any:
     """Recursively mask sensitive values in nested dicts, lists, or strings."""
     if isinstance(val, dict):
         return {
-            k: ("[REDACTED]" if k.lower() in SENSITIVE_FIELD_NAMES else mask_sensitive_data(v))
-            for k, v in val.items()
+            k: ("[REDACTED]" if k.lower() in SENSITIVE_FIELD_NAMES else mask_sensitive_data(v)) for k, v in val.items()
         }
     elif isinstance(val, list):
         return [mask_sensitive_data(item) for item in val]
@@ -48,7 +61,7 @@ class JSONStructuredFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         timestamp = datetime.now(timezone.utc).isoformat()
-        
+
         log_entry: Dict[str, Any] = {
             "timestamp": timestamp,
             "level": record.levelname,

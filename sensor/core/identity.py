@@ -11,7 +11,6 @@ import logging
 import os
 import platform
 import socket
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -78,6 +77,7 @@ class DeviceIdentityManager:
         # Try Windows MachineGuid
         try:
             import winreg
+
             with winreg.OpenKey(
                 winreg.HKEY_LOCAL_MACHINE,
                 r"SOFTWARE\Microsoft\Cryptography",
@@ -136,6 +136,8 @@ class DeviceIdentityManager:
 
     def _persist(self) -> None:
         """Write identity to disk with restricted permissions."""
+        if self._identity is None:
+            raise RuntimeError("Cannot persist sensor identity before initialization.")
         self._identity_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = self._identity_file.with_suffix(".tmp")
         try:

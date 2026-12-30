@@ -1,13 +1,15 @@
 """
 AEGIS ONE — Phase 9 Connectors API Endpoints
 """
+
 from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from backend.app.connectors.base import ConnectorHealthStatus, SSRFBlockedError
 from backend.app.connectors.registry import connector_registry
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.orchestration import ConnectorAuthMode, ConnectorDomain, ConnectorRegistration
 
@@ -15,7 +17,7 @@ router = APIRouter(prefix="/orchestration/connectors", tags=["Orchestration Conn
 
 
 def _tenant_id(user: TokenPayload) -> str:
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+    return require_tenant_id(user)
 
 
 def _actor(user: TokenPayload) -> str:
@@ -50,7 +52,7 @@ async def register_connector(
             actor_email=_actor(user),
         )
     except SSRFBlockedError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get("", response_model=List[ConnectorRegistration])
@@ -68,8 +70,8 @@ async def rotate_connector_secret(
 ) -> ConnectorRegistration:
     try:
         return await connector_registry.rotate_secret(connector_id, _tenant_id(user), req.new_secret, _actor(user))
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found") from exc
 
 
 @router.post("/{connector_id}/disable", response_model=ConnectorRegistration)
@@ -79,8 +81,8 @@ async def disable_connector(
 ) -> ConnectorRegistration:
     try:
         return await connector_registry.disable_connector(connector_id, _tenant_id(user), _actor(user))
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found") from exc
 
 
 @router.get("/{connector_id}/health", response_model=ConnectorHealthStatus)
@@ -90,5 +92,5 @@ async def connector_health(
 ) -> ConnectorHealthStatus:
     try:
         return await connector_registry.health_check_connector(connector_id, _tenant_id(user))
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found") from exc

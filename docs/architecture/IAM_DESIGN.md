@@ -1,8 +1,8 @@
 # AEGIS ONE — Identity & Access Management (IAM) Design
 
-**Document Version:** 1.0.0  
-**Phase:** Phase 2 (Technical Design)  
-**Status:** In Review / Design Baseline  
+**Document Version:** 1.0.0
+**Phase:** Phase 2 (Technical Design)
+**Status:** In Review / Design Baseline
 **Standards:** NIST SP 800-63B, OWASP ASVS v4.0.3, RFC 6238 (TOTP)
 
 ---

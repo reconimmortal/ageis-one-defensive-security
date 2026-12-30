@@ -1,9 +1,9 @@
 # AEGIS ONE — Phase 8.1: Network Security & Passive NDR Technical Architecture
 
-**Document Version:** 1.0.0  
-**Phase:** 8.1 (Domain B: Network Security & Passive NDR — Telemetry Ingestion Foundation)  
-**Status:** Implemented & Verified  
-**Date:** 2026-11-24  
+**Document Version:** 1.0.0
+**Phase:** 8.1 (Domain B: Network Security & Passive NDR — Telemetry Ingestion Foundation)
+**Status:** Implemented & Verified
+**Date:** 2026-11-24
 
 ---
 

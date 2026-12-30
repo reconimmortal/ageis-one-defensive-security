@@ -17,6 +17,14 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from backend.app.db.migrations.manager import MigrationManager, migration_manager
 
+# Helper for safe dynamic table name usage (S608 mitigation)
+_ALLOWED_TABLES = {"network_adapters", "network_assets", "network_flow_rollups", "dns_security_logs"}
+
+def _validate_table(name: str) -> str:
+    """Validate that *name* is an expected table identifier."""
+    if name not in _ALLOWED_TABLES:
+        raise ValueError(f"Unexpected table name '{name}' used in test SQL.")
+    return name
 
 @pytest.mark.asyncio
 async def test_phase8_migration_upgrade_and_rollback_lifecycle():
@@ -31,13 +39,15 @@ async def test_phase8_migration_upgrade_and_rollback_lifecycle():
         # Verify ONLY the 2 Milestone 8.1 tables exist and have 0 rows
         async with test_engine.connect() as conn:
             for tbl in ["network_adapters", "network_assets"]:
-                res = await conn.execute(text(f"SELECT COUNT(*) FROM {tbl}"))
+                _validate_table(tbl)
+                res = await conn.execute(text(f"SELECT COUNT(*) FROM {tbl}"))  # noqa: S608  # noqa: S608
                 assert res.scalar() == 0
 
             # Verify deferred tables do NOT exist in Milestone 8.1
             for deferred_tbl in ["network_flow_rollups", "dns_security_logs"]:
-                with pytest.raises(Exception):
-                    await conn.execute(text(f"SELECT COUNT(*) FROM {deferred_tbl}"))
+                _validate_table(deferred_tbl)
+                with pytest.raises(DBAPIError):
+                    await conn.execute(text(f"SELECT COUNT(*) FROM {deferred_tbl}"))  # noqa: S608
 
         # 2. Test multi-tenant isolation and partial unique indexes on network_assets
         async with test_engine.begin() as conn:
@@ -90,8 +100,8 @@ async def test_phase8_migration_upgrade_and_rollback_lifecycle():
             async with test_engine.begin() as conn:
                 await conn.execute(
                     text(
-                        "INSERT INTO network_assets (asset_id, tenant_id, ip_address, first_seen_at, last_seen_at, lifecycle_status) "
-                        "VALUES ('ast_invalid', 'tenant_a', '10.0.0.99', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'INVALID_LIFECYCLE')"
+                        "INSERT INTO network_assets (asset_id, tenant_id, ip_address, last_seen_at, lifecycle_status) "
+                        "VALUES ('ast_invalid', 'tenant_a', '10.0.0.99', CURRENT_TIMESTAMP, 'INVALID_LIFECYCLE')"
                     )
                 )
 
@@ -128,8 +138,9 @@ async def test_phase8_migration_upgrade_and_rollback_lifecycle():
         # Verify tables were cleanly dropped without syntax error or orphaned schema
         async with test_engine.connect() as conn:
             for tbl in ["network_adapters", "network_assets"]:
-                with pytest.raises(Exception):
-                    await conn.execute(text(f"SELECT COUNT(*) FROM {tbl}"))
+                _validate_table(tbl)
+                with pytest.raises(DBAPIError):
+                    await conn.execute(text(f"SELECT COUNT(*) FROM {tbl}"))  # noqa: S608
 
         # 6. Verify safe idempotency of rollback when tables are already absent
         executed_down_again = await migration_manager.rollback_phase8_migration(test_engine)
@@ -137,7 +148,6 @@ async def test_phase8_migration_upgrade_and_rollback_lifecycle():
 
     finally:
         await test_engine.dispose()
-
 
 @pytest.mark.asyncio
 async def test_phase8_migration_failure_handling():
@@ -161,7 +171,6 @@ async def test_phase8_migration_failure_handling():
     finally:
         await test_engine.dispose()
 
-
 def test_phase8_sql_script_dialect_syntax():
     """Verify raw SQL migration script syntax loads and matches expected DDL constraints."""
     up_sql = migration_manager.get_migration_sql("0008_phase8_network_ndr_up.sql")
@@ -183,13 +192,11 @@ def test_phase8_sql_script_dialect_syntax():
     assert "DROP TABLE IF EXISTS network_assets CASCADE;" in down_sql
     assert "DROP TABLE IF EXISTS network_adapters CASCADE;" in down_sql
 
-
 def test_postgresql_compatibility_dialect_inspection():
     """Verify Phase 8 SQL scripts follow PostgreSQL standard DDL syntax."""
     up_sql = migration_manager.get_migration_sql("0008_phase8_network_ndr_up.sql")
     down_sql = migration_manager.get_migration_sql("0008_phase8_network_ndr_down.sql")
 
-    # Validate PostgreSQL data types and keywords used
     pg_expected_types = [
         "VARCHAR(64)",
         "VARCHAR(128)",
@@ -205,5 +212,4 @@ def test_postgresql_compatibility_dialect_inspection():
     for dtype in pg_expected_types:
         assert dtype in up_sql, f"Expected PostgreSQL compatible data type '{dtype}' in UP migration."
 
-    # Validate CASCADE in rollback
     assert "CASCADE" in down_sql

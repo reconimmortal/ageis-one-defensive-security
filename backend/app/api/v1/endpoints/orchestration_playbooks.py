@@ -1,10 +1,12 @@
 """
 AEGIS ONE — Phase 9 Playbooks API Endpoints
 """
+
 from typing import Any, Dict, List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.orchestration import PlaybookDefinition, PlaybookVersion
 from backend.app.services.playbook_service import playbook_service
@@ -14,7 +16,7 @@ router = APIRouter(prefix="/orchestration/playbooks", tags=["Orchestration Playb
 
 
 def _tenant_id(user: TokenPayload) -> str:
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+    return require_tenant_id(user)
 
 
 def _actor(user: TokenPayload) -> str:
@@ -50,7 +52,7 @@ async def create_playbook(
     try:
         return await playbook_service.create_playbook_draft(definition, _actor(user))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.get("", response_model=List[PlaybookDefinition])
@@ -79,7 +81,7 @@ async def publish_playbook(
     try:
         return await playbook_service.publish_version(playbook_id, _tenant_id(user), _actor(user))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post("/{playbook_id}/disable", status_code=status.HTTP_204_NO_CONTENT)
@@ -114,7 +116,7 @@ async def export_playbook(
     try:
         return await playbook_service.export_signed_json(playbook_id, _tenant_id(user))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.post("/import", response_model=PlaybookDefinition, status_code=status.HTTP_201_CREATED)
@@ -125,4 +127,4 @@ async def import_playbook(
     try:
         return await playbook_service.import_signed_json(payload, _tenant_id(user), _actor(user))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

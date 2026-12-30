@@ -8,17 +8,17 @@ Safety invariants:
 - require_human_approval defaults to True and cannot be disabled without explicit override
 - emergency_halt is a one-way latch: once set, only an explicit clear resets it
 """
+
 from __future__ import annotations
 
 import json
 import logging
 from datetime import datetime
-from typing import List, Optional
 
 from sqlalchemy import select
 
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models.orchestration_orm import OrchTenantPolicy
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.models.orchestration import (
     AllowedActionType,
     TenantOrchestrationPolicy,
@@ -33,9 +33,7 @@ class TenantPolicyService:
     async def get_policy(self, tenant_id: str) -> TenantOrchestrationPolicy:
         """Return the current policy for the tenant, or a safe default if not configured."""
         async with AsyncSessionLocal() as session:
-            result = await session.execute(
-                select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id)
-            )
+            result = await session.execute(select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id))
             row = result.scalar_one_or_none()
 
         if row is None:
@@ -92,9 +90,7 @@ class TenantPolicyService:
 
         async with AsyncSessionLocal() as session:
             async with session.begin():
-                result = await session.execute(
-                    select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id)
-                )
+                result = await session.execute(select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id))
                 row = result.scalar_one_or_none()
 
                 now = datetime.utcnow()
@@ -134,9 +130,7 @@ class TenantPolicyService:
         """Activate emergency halt for the tenant — immediately stops all orchestration."""
         async with AsyncSessionLocal() as session:
             async with session.begin():
-                result = await session.execute(
-                    select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id)
-                )
+                result = await session.execute(select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id))
                 row = result.scalar_one_or_none()
                 now = datetime.utcnow()
                 if row is None:
@@ -168,9 +162,7 @@ class TenantPolicyService:
         """Clear an emergency halt. Requires explicit operator action."""
         async with AsyncSessionLocal() as session:
             async with session.begin():
-                result = await session.execute(
-                    select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id)
-                )
+                result = await session.execute(select(OrchTenantPolicy).where(OrchTenantPolicy.tenant_id == tenant_id))
                 row = result.scalar_one_or_none()
                 if row is None:
                     raise ValueError(f"No policy found for tenant {tenant_id}")

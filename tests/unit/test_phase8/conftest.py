@@ -2,7 +2,8 @@
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
+
 from backend.app.core.rbac import RoleName
 from backend.app.core.security import create_access_token
 from backend.app.db.models.iam_orm import IamTenant
@@ -14,6 +15,11 @@ from backend.app.services.network_asset_service import network_asset_service
 @pytest_asyncio.fixture(autouse=True)
 async def seed_phase8_tenants():
     """Seed IamTenant rows required by TenantContextMiddleware for Phase 8 JWT tokens."""
+    from tests.conftest import _assert_not_protected_db
+
+    bound_engine = AsyncSessionLocal.kw.get("bind")
+    if bound_engine is not None:
+        _assert_not_protected_db(str(bound_engine.url))
     async with AsyncSessionLocal() as db:
         for tid, name in [
             ("tenant_alpha", "Tenant Alpha"),

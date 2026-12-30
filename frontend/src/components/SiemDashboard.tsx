@@ -1,4 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../utils/apiClient';
+import {
+  AuthRequiredState,
+  DemoModeBanner,
+  ErrorState,
+  LoadingState,
+} from './common/StateBanner';
 
 export interface DashboardMetrics {
   total_events: number;
@@ -51,95 +58,133 @@ export interface SecurityIncidentDetail {
   summary_findings: string[];
 }
 
-export default function SiemDashboard() {
+interface SiemIncidentItem {
+  incident_id: string;
+  title: string;
+  severity: string;
+  risk_score: number;
+  status: string;
+  category?: string;
+  created_at?: string;
+  event_count?: number;
+  [key: string]: unknown;
+}
+
+interface SiemRuleItem {
+  rule_id: string;
+  name: string;
+  category: string;
+  severity: string;
+  mitre_attack_technique: string;
+  enabled: boolean;
+}
+
+export default function SiemDashboard({ onOpenLogin }: { onOpenLogin?: () => void }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'incidents' | 'rules'>('overview');
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [incidents, setIncidents] = useState<any[]>([]);
-  const [rules, setRules] = useState<any[]>([]);
+  const [incidents, setIncidents] = useState<SiemIncidentItem[]>([]);
+  const [rules, setRules] = useState<SiemRuleItem[]>([]);
   const [selectedIncident, setSelectedIncident] = useState<SecurityIncidentDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [authRequired, setAuthRequired] = useState<boolean>(false);
+  const [demoMode, setDemoMode] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchDashboard();
-  }, []);
+  const loadDemoMetrics = () => {
+    setMetrics({
+      total_events: 1248,
+      total_alerts: 14,
+      total_incidents: 3,
+      open_incidents: 2,
+      severity_distribution: {
+        CRITICAL: 1,
+        HIGH: 4,
+        MEDIUM: 6,
+        LOW: 3,
+        INFORMATIONAL: 0,
+      },
+      incident_status_distribution: {
+        OPEN: 2,
+        TRIAGED: 1,
+        INVESTIGATING: 0,
+        CONTAINED: 0,
+        CLOSED: 0,
+      },
+      top_incidents: [
+        {
+          incident_id: 'inc-001',
+          title: 'Coordinated Threat Chain: Auth Anomaly + FIM Tamper',
+          severity: 'CRITICAL',
+          risk_score: 92.5,
+          status: 'OPEN',
+        },
+        {
+          incident_id: 'inc-002',
+          title: 'Brute Force Authentication Against admin@aegis-one.com',
+          severity: 'HIGH',
+          risk_score: 75.0,
+          status: 'OPEN',
+        },
+      ],
+      top_targeted_assets: [
+        { asset_id: 'sensor-win-server-01', alert_count: 5 },
+        { asset_id: 'sensor-gateway-primary', alert_count: 3 },
+      ],
+      active_rules_count: 7,
+    });
+    setLoading(false);
+  };
 
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async () => {
+    if (demoMode) {
+      loadDemoMetrics();
+      return;
+    }
     setLoading(true);
+    setAuthRequired(false);
+    setError(null);
     try {
-      const res = await fetch('/api/v1/siem/dashboard');
-      if (res.ok) {
-        const data = await res.json();
-        setMetrics(data);
-      } else {
-        // Fallback synthetic telemetry for mock/offline preview
-        setMetrics({
-          total_events: 1248,
-          total_alerts: 14,
-          total_incidents: 3,
-          open_incidents: 2,
-          severity_distribution: {
-            CRITICAL: 1,
-            HIGH: 4,
-            MEDIUM: 6,
-            LOW: 3,
-            INFORMATIONAL: 0,
-          },
-          incident_status_distribution: {
-            OPEN: 2,
-            TRIAGED: 1,
-            INVESTIGATING: 0,
-            CONTAINED: 0,
-            CLOSED: 0,
-          },
-          top_incidents: [
-            {
-              incident_id: 'inc-001',
-              title: 'Coordinated Threat Chain: Auth Anomaly + FIM Tamper',
-              severity: 'CRITICAL',
-              risk_score: 92.5,
-              status: 'OPEN',
-            },
-            {
-              incident_id: 'inc-002',
-              title: 'Brute Force Authentication Against admin@aegis-one.com',
-              severity: 'HIGH',
-              risk_score: 75.0,
-              status: 'OPEN',
-            },
-          ],
-          top_targeted_assets: [
-            { asset_id: 'sensor-win-server-01', alert_count: 5 },
-            { asset_id: 'sensor-gateway-primary', alert_count: 3 },
-          ],
-          active_rules_count: 7,
-        });
+      const res = await apiFetch('/api/v1/siem/dashboard');
+      if (res.status === 401) {
+        setAuthRequired(true);
+        setLoading(false);
+        return;
       }
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.detail || `SIEM dashboard API returned HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      setMetrics(data);
 
       // Fetch incidents
-      const incRes = await fetch('/api/v1/siem/incidents');
+      const incRes = await apiFetch('/api/v1/siem/incidents');
       if (incRes.ok) {
         const incData = await incRes.json();
         setIncidents(incData.incidents || []);
       }
 
       // Fetch rules
-      const rulesRes = await fetch('/api/v1/siem/rules');
+      const rulesRes = await apiFetch('/api/v1/siem/rules');
       if (rulesRes.ok) {
         const rulesData = await rulesRes.json();
         setRules(rulesData.rules || []);
       }
 
       setLoading(false);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to load SIEM telemetry from backend.');
       setLoading(false);
     }
-  };
+  }, [demoMode]);
+
+  useEffect(() => {
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const inspectIncident = async (incidentId: string) => {
     try {
-      const res = await fetch(`/api/v1/siem/incidents/${incidentId}`);
+      const res = await apiFetch(`/api/v1/siem/incidents/${incidentId}`);
       if (res.ok) {
         const data = await res.json();
         setSelectedIncident(data);
@@ -164,8 +209,35 @@ export default function SiemDashboard() {
     }
   };
 
+  if (loading && !metrics) {
+    return <LoadingState label="Querying SIEM & Threat Engine..." />;
+  }
+
+  if (authRequired && !demoMode) {
+    return (
+      <AuthRequiredState
+        moduleName="SIEM & Threat Detection Engine"
+        onSignIn={() => onOpenLogin?.()}
+        onEnableDemo={() => setDemoMode(true)}
+      />
+    );
+  }
+
+  if (error && !demoMode) {
+    return <ErrorState message={error} onRetry={fetchDashboard} />;
+  }
+
   return (
     <div className="space-y-6">
+      {demoMode && (
+        <DemoModeBanner
+          onExitDemo={() => {
+            setDemoMode(false);
+            setMetrics(null);
+          }}
+          onSignIn={() => onOpenLogin?.()}
+        />
+      )}
       {/* Sub-navigation tabs */}
       <div className="flex items-center space-x-2 border-b border-slate-800 pb-3">
         <button
@@ -306,7 +378,7 @@ export default function SiemDashboard() {
               <span className="text-xs text-slate-400">Ranked by Mathematical Risk Score</span>
             </div>
             <div className="divide-y divide-slate-800/60">
-              {(incidents.length > 0 ? incidents : (metrics?.top_incidents || [])).map((inc: any) => (
+              {(incidents.length > 0 ? incidents : (metrics?.top_incidents || [])).map((inc: SiemIncidentItem) => (
                 <div
                   key={inc.incident_id}
                   className="p-4 hover:bg-slate-800/20 transition-colors flex items-center justify-between"
@@ -446,7 +518,7 @@ export default function SiemDashboard() {
                   { rule_id: 'RULE-006', name: 'Compound Multi-Stage Threat Chain', category: 'CORRELATION', severity: 'CRITICAL', mitre_attack_technique: 'T1078.004', enabled: true },
                   { rule_id: 'RULE-007', name: 'Session Token Compromise Indicator', category: 'IDENTITY', severity: 'CRITICAL', mitre_attack_technique: 'T1539', enabled: true },
                 ]
-            ).map((rule: any) => (
+            ).map((rule: SiemRuleItem) => (
               <div key={rule.rule_id} className="p-4 flex items-center justify-between hover:bg-slate-800/20">
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2">

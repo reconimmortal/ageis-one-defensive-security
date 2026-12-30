@@ -9,9 +9,9 @@ Safety invariants:
 - Tampered plan_digest aborts consumption
 - Self-approval returns 403
 """
+
 from __future__ import annotations
 
-import hashlib
 import hmac
 import logging
 from datetime import datetime, timedelta
@@ -21,8 +21,8 @@ from uuid import uuid4
 from sqlalchemy import or_, select, update
 
 from backend.app.core.rbac import check_separation_of_duties
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models.orchestration_orm import OrchApproval
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.models.orchestration import ApprovalRecord, ApprovalStatus
 
 logger = logging.getLogger(__name__)
@@ -162,7 +162,9 @@ class ApprovalService:
                 row.revoked_at = now
                 row.revoked_by = actor_email
 
-        logger.warning("approval_revoked", extra={"approval_id": approval_id, "actor": actor_email, "tenant": tenant_id})
+        logger.warning(
+            "approval_revoked", extra={"approval_id": approval_id, "actor": actor_email, "tenant": tenant_id}
+        )
         return await self.get_approval(approval_id, tenant_id)
 
     async def consume_approval_for_execution(

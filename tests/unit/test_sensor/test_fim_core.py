@@ -22,22 +22,17 @@ import hashlib
 import json
 import os
 import queue
-import shutil
-import tempfile
 import threading
 import time
-from pathlib import Path
-from typing import Dict, Optional
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
 from sensor.core.identity import DeviceIdentityManager
 from sensor.core.sensor_config import SensorConfig
-from sensor.fim.baseline import BaselineEntry, BaselineManager, compute_sha256
+from sensor.fim.baseline import BaselineManager, compute_sha256
 from sensor.fim.event_schema import FIMEvent, FIMEventSeverity, FIMEventType
 from sensor.fim.monitor import FIMMonitor, _FIMEventHandler
-
 
 # --- Helpers ---
 
@@ -130,6 +125,17 @@ class TestComputeSha256:
         f = tmp_path / "ghost.txt"
         result = compute_sha256(f)
         assert result is None
+
+    def test_permission_denied_mocked_returns_none(self, tmp_path, monkeypatch):
+        """PermissionError during file open should return None on all platforms."""
+        f = tmp_path / "protected.txt"
+        f.write_bytes(b"secret")
+
+        def _raise_perm(*args, **kwargs):
+            raise PermissionError("simulated access denied")
+
+        monkeypatch.setattr("builtins.open", _raise_perm)
+        assert compute_sha256(f) is None
 
     def test_large_file_streamed(self, tmp_path):
         """Large file should be hashed without loading entirely into memory."""
@@ -266,6 +272,25 @@ class TestBaselineManager:
         if link_str in entries:
             assert entries[link_str].is_symlink is True
             assert entries[link_str].sha256 == "<symlink>"
+
+    def test_symlink_recorded_not_followed_mocked(self, baseline_mgr, tmp_watch_dir, monkeypatch):
+        """Symlink entries should be recorded as <symlink> without reading target bytes."""
+        f = tmp_watch_dir / "simulated_link.txt"
+        f.write_text("target content")
+        orig_meta = baseline_mgr._get_file_metadata
+
+        def _mock_meta(file_path):
+            if file_path.name == "simulated_link.txt":
+                return 0, 1700000000.0, True, str(tmp_watch_dir / "real_target.txt")
+            return orig_meta(file_path)
+
+        monkeypatch.setattr(baseline_mgr, "_get_file_metadata", _mock_meta)
+        entries = baseline_mgr.build_baseline(tmp_watch_dir)
+        key = str(f)
+        assert key in entries
+        assert entries[key].is_symlink is True
+        assert entries[key].sha256 == "<symlink>"
+        assert entries[key].symlink_target == str(tmp_watch_dir / "real_target.txt")
 
     def test_path_traversal_validation(self, baseline_mgr, tmp_watch_dir):
         """Files outside watch dir should be rejected by traversal guard."""
@@ -535,12 +560,22 @@ class TestSensorConfig:
             str(tmp_path) + "/../../etc/passwd",
             "/../../Windows/System32",
             "C:\\..\\..\\Windows\\System32",
+            "../../etc/passwd",
+            "..\\..\\Windows\\System32",
+            "safe/..\\../etc/passwd",
         ]
         config = SensorConfig(watch_paths=malicious_paths)
-        # None of the paths should end up outside expected boundaries
-        for wp in config.watch_paths:
-            # Verify no traversal beyond reasonable bounds
-            assert ".." not in str(wp)
+        assert config.watch_paths == []
+
+    def test_valid_relative_and_nested_paths_accepted(self, tmp_path, monkeypatch):
+        """Valid relative and nested paths without traversal segments are accepted."""
+        nested = tmp_path / "logs" / "app"
+        nested.mkdir(parents=True)
+        monkeypatch.chdir(tmp_path)
+        config = SensorConfig(watch_paths=["logs", "logs/app"])
+        resolved = {str(wp) for wp in config.watch_paths}
+        assert str((tmp_path / "logs").resolve()) in resolved
+        assert str(nested.resolve()) in resolved
 
     def test_forbidden_path_rejected(self):
         """Explicitly forbidden Windows paths should be rejected."""
@@ -569,7 +604,7 @@ class TestSensorConfig:
         """Sensor token should not appear in any log output."""
         secret = "super-secret-sensor-token-should-not-appear"
         with caplog.at_level("DEBUG"):
-            config = SensorConfig(sensor_token=secret)
+            SensorConfig(sensor_token=secret)
         assert secret not in caplog.text
 
     def test_queue_depth_bounded(self):
@@ -659,7 +694,7 @@ class TestFIMEventSchema:
 
     def test_event_timestamp_is_utc_iso(self):
         """Event timestamp should be a valid UTC ISO-8601 string."""
-        from datetime import datetime, timezone
+        from datetime import datetime
         e = FIMEvent(FIMEventType.SENSOR_STARTED, "d", "h")
         # Should parse without error
         dt = datetime.fromisoformat(e.timestamp)
@@ -701,7 +736,7 @@ class TestPerformance:
         f.write_text("flood")
 
         # Flood with 500 events
-        for i in range(500):
+        for _i in range(500):
             handler._last_seen.clear()  # Reset debounce for flood
             handler.on_created(str(f))
 
@@ -737,3 +772,70 @@ class TestPerformance:
             t.join(timeout=10)
 
         assert errors == [], f"Thread safety errors: {errors}"
+
+
+# ============================================================
+# 9. SensorCommsClient URL Scheme & Monitor Shutdown Logging
+# ============================================================
+
+class TestSensorCommsClientSchemeValidation:
+    def test_valid_http_and_https_accepted(self):
+        from sensor.comms.client import SensorCommsClient
+
+        c_http = SensorCommsClient("http://127.0.0.1:8000", "/api/v1")
+        assert c_http._base == "http://127.0.0.1:8000/api/v1"
+        c_https = SensorCommsClient("https://aegis.example.com/", "/api/v1")
+        assert c_https._base == "https://aegis.example.com/api/v1"
+
+    @pytest.mark.parametrize(
+        "bad_url",
+        [
+            "file:///etc/passwd",
+            "ftp://example.com/data",
+            "javascript:alert(1)",
+            "127.0.0.1:8000",
+            "https://",
+            "",
+            "   ",
+        ],
+    )
+    def test_disallowed_or_malformed_urls_rejected(self, bad_url):
+        from sensor.comms.client import SensorCommsClient
+
+        with pytest.raises(ValueError):
+            SensorCommsClient(bad_url, "/api/v1")
+
+    def test_endpoint_joining_final_url_validated(self, monkeypatch):
+        from sensor.comms.client import SensorCommsClient
+
+        client = SensorCommsClient("https://aegis.example.com", "/api/v1")
+        # Simulate tampered _base before _do_request
+        client._base = "file:///etc"
+        with pytest.raises(ValueError, match="Unsupported URL scheme"):
+            client._do_request("GET", "/passwd")
+
+
+class TestFIMMonitorShutdownLogging:
+    def test_observer_stop_exception_logged_and_cleanup_continues(
+        self, event_queue, tmp_watch_dir, tmp_baseline_dir, monkeypatch
+    ):
+        import sensor.fim.monitor as monitor_mod
+
+        bm = BaselineManager(tmp_baseline_dir, SIGNING_SECRET)
+        monitor = FIMMonitor(
+            device_id=DEVICE_ID,
+            hostname=HOSTNAME,
+            watch_paths=[tmp_watch_dir],
+            event_queue=event_queue,
+            baseline_manager=bm,
+            debounce_ms=0,
+        )
+        monitor._observer = MagicMock()
+        monitor._observer.stop.side_effect = RuntimeError("observer stop failure")
+        logged = []
+        monkeypatch.setattr(monitor_mod.logger, "debug", lambda msg, *a, **kw: logged.append(str(msg)))
+
+        monitor.stop()
+
+        assert any("observer stop failure" in m for m in logged)
+        assert monitor.is_running is False

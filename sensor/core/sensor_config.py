@@ -7,6 +7,7 @@ Path traversal is validated at config load time.
 
 import logging
 import os
+import re
 from pathlib import Path
 from typing import List, Optional, Set
 
@@ -60,9 +61,7 @@ class SensorConfig:
         sensor_token: Optional[str] = None,
     ):
         self.watch_paths: List[Path] = []
-        self.excluded_paths: Set[str] = set(
-            _DEFAULT_EXCLUDED_PATHS + (excluded_paths or [])
-        )
+        self.excluded_paths: Set[str] = set(_DEFAULT_EXCLUDED_PATHS + (excluded_paths or []))
         self.baseline_dir: Optional[Path] = Path(baseline_dir) if baseline_dir else None
         self.backend_url: str = backend_url.rstrip("/")
         self.api_prefix: str = api_prefix
@@ -73,7 +72,7 @@ class SensorConfig:
         self._sensor_token: Optional[str] = sensor_token
 
         # Validate and add watch paths
-        for raw_path in (watch_paths or []):
+        for raw_path in watch_paths or []:
             validated = self._validate_path(raw_path)
             if validated and len(self.watch_paths) < self.MAX_WATCH_DIRS:
                 self.watch_paths.append(validated)
@@ -84,6 +83,17 @@ class SensorConfig:
         Prevents path traversal, symlink abuse, and forbidden locations.
         Returns None if path is invalid or forbidden.
         """
+        if not raw or not raw.strip() or "\x00" in raw:
+            logger.warning(f"Rejecting empty or invalid path: '{raw}'")
+            return None
+
+        # Reject raw '..' traversal segments across both POSIX ('/') and Windows ('\\')
+        # separators before platform-specific Path.resolve().
+        raw_segments = [seg for seg in re.split(r"[/\\]", raw) if seg]
+        if ".." in raw_segments:
+            logger.warning(f"Rejecting path containing traversal segment: '{raw}'")
+            return None
+
         try:
             # Resolve without following symlinks for validation
             p = Path(raw)

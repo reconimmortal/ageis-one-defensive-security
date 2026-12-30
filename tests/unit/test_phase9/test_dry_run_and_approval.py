@@ -1,6 +1,6 @@
 """Unit tests for DryRunSimulator and ApprovalService."""
 import asyncio
-from datetime import datetime, timedelta
+
 import pytest
 
 from backend.app.models.orchestration import (
@@ -175,3 +175,60 @@ async def test_approval_bound_to_specific_run_id_even_with_identical_plan_digest
     # Attempting to use run A's approval to execute run B must fail before dispatch
     with pytest.raises(ValueError, match="APPROVAL_RUN_MISMATCH"):
         await controlled_executor.dispatch_run(run_b.run_id, app_a.approval_id, tenant, "operator@aegis.local")
+
+
+def test_dry_run_preview_invariant_enforced_including_python_o():
+    import subprocess
+    import sys
+
+    from pydantic import ValidationError
+
+    from backend.app.models.orchestration import DryRunPreview
+
+    valid = DryRunPreview(
+        trigger_id="trig-1",
+        playbook_id="pb-1",
+        playbook_version=1,
+        tenant_id="t1",
+        plan_digest="a" * 64,
+    )
+    assert valid.is_simulated is True
+    assert valid.execution_mode == "DRY_RUN"
+
+    with pytest.raises(ValidationError, match="is_simulated=True"):
+        DryRunPreview(
+            trigger_id="trig-1",
+            playbook_id="pb-1",
+            playbook_version=1,
+            tenant_id="t1",
+            plan_digest="a" * 64,
+            is_simulated=False,
+        )
+
+    with pytest.raises(ValidationError, match="execution_mode=DRY_RUN"):
+        DryRunPreview(
+            trigger_id="trig-1",
+            playbook_id="pb-1",
+            playbook_version=1,
+            tenant_id="t1",
+            plan_digest="a" * 64,
+            execution_mode="LIVE",
+        )
+
+    proc = subprocess.run(  # noqa: S603  # safe static call – no external input
+        [
+            sys.executable,
+            "-O",
+            "-c",
+            (
+                "from backend.app.models.orchestration import DryRunPreview; "
+                "DryRunPreview(trigger_id='t', playbook_id='p', playbook_version=1, "
+                "tenant_id='t1', plan_digest='a'*64, is_simulated=False)"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,  # noqa: S603 – safe static subprocess call in test
+    )
+    assert proc.returncode != 0
+    assert "is_simulated=True" in proc.stderr

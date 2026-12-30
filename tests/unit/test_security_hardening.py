@@ -14,7 +14,7 @@ from backend.app.main import create_application
 def test_sec02_production_rejects_default_secret_key():
     """Verify SEC-02: placeholder or low-entropy AEGIS_SECRET_KEY is rejected in production/staging."""
     with pytest.raises(ValidationError, match="high-entropy secret"):
-        Settings(AEGIS_ENV="production")
+        Settings(_env_file=None, AEGIS_ENV="production")
 
     with pytest.raises(ValidationError, match="high-entropy secret"):
         Settings(
@@ -99,3 +99,56 @@ def test_sec06_audit_verify_chain_does_not_leak_cross_tenant_counts():
     assert ok_a_tampered is False
     assert "TAMPERED" not in msg_a
     assert svc._entries[1].id not in msg_a
+
+
+def test_rel01_correlation_engine_bounds_memory(monkeypatch):
+    """Verify REL-01: EventCorrelationEngine bounds alerts and events_by_id in memory."""
+    from datetime import datetime, timezone
+
+    import backend.app.services.correlation_engine as ce_mod
+    from backend.app.models.siem import DetectionAlert, EventCategory, EventSeverity, NormalizedSecurityEvent
+
+    monkeypatch.setattr(ce_mod, "MAX_CORRELATION_ALERTS", 3)
+    monkeypatch.setattr(ce_mod, "MAX_CORRELATION_EVENTS", 3)
+
+    engine = ce_mod.EventCorrelationEngine()
+    now = datetime.now(timezone.utc)
+    for i in range(5):
+        engine.add_alert(
+            DetectionAlert(
+                rule_id=f"RULE-{i}",
+                rule_name=f"Rule {i}",
+                severity=EventSeverity.LOW,
+                confidence=0.8,
+                description="test",
+                tenant_id="tenant-a",
+                event_ids=[f"evt-{i}"],
+                timestamp=now,
+            )
+        )
+        engine.add_event(
+            NormalizedSecurityEvent(
+                event_id=f"evt-{i}",
+                tenant_id="tenant-a",
+                source="test",
+                category=EventCategory.NETWORK,
+                event_type="FLOW",
+                severity=EventSeverity.LOW,
+                timestamp=now,
+            )
+        )
+
+    assert len(engine._alerts) == 3
+    assert [a.rule_id for a in engine._alerts] == ["RULE-2", "RULE-3", "RULE-4"]
+    assert len(engine._events_by_id) == 3
+    assert list(engine._events_by_id.keys()) == ["evt-2", "evt-3", "evt-4"]
+
+
+def test_cfg01_postgres_pool_settings_validated():
+    """Verify CFG-01: Settings validates POSTGRES_POOL_SIZE and POSTGRES_MAX_OVERFLOW."""
+    s = Settings(POSTGRES_POOL_SIZE=32, POSTGRES_MAX_OVERFLOW=16)
+    assert s.POSTGRES_POOL_SIZE == 32
+    assert s.POSTGRES_MAX_OVERFLOW == 16
+
+    with pytest.raises(ValidationError):
+        Settings(POSTGRES_POOL_SIZE=0)

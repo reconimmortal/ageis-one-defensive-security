@@ -1,8 +1,8 @@
 # AEGIS ONE — Security Event & Alert Pipeline Architecture
 
-**Document Version:** 1.0.0  
-**Phase:** Phase 2 (Technical Design)  
-**Status:** In Review / Design Baseline  
+**Document Version:** 1.0.0
+**Phase:** Phase 2 (Technical Design)
+**Status:** In Review / Design Baseline
 **Standards:** Open Cybersecurity Schema Framework (OCSF), Sigma Detection Standard, MITRE ATT&CK
 
 ---

@@ -2,11 +2,13 @@
 AEGIS ONE — Phase 9 Execution Runs API Endpoints
 Dry-run simulation, run inspection, controlled execution, and cancellation.
 """
-from typing import List, Optional
+
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.orchestration import DryRunPreview, ExecutionRun, TriggerEnvelope
 from backend.app.services.condition_evaluator import condition_evaluator
@@ -19,7 +21,7 @@ router = APIRouter(prefix="/orchestration/runs", tags=["Orchestration Runs"])
 
 
 def _tenant_id(user: TokenPayload) -> str:
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+    return require_tenant_id(user)
 
 
 def _actor(user: TokenPayload) -> str:
@@ -68,8 +70,8 @@ async def get_run(
 ) -> ExecutionRun:
     try:
         return await controlled_executor.get_run(run_id, _tenant_id(user))
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found") from exc
 
 
 @router.post("/{run_id}/execute", response_model=ExecutionRun)
@@ -86,9 +88,9 @@ async def execute_run(
             actor_email=_actor(user),
         )
     except PermissionError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.post("/{run_id}/cancel", response_model=ExecutionRun)
@@ -99,4 +101,4 @@ async def cancel_run(
     try:
         return await controlled_executor.cancel_run(run_id, _tenant_id(user), _actor(user))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

@@ -1,0 +1,60 @@
+[project]
+name = "aegis_one"
+version = "0.1.0-alpha.10"
+description = "AEGIS ONE — AI-First Unified Defensive Cybersecurity Platform"
+readme = "README.md"
+requires-python = ">=3.12"
+
+# Pytest configuration remains in pytest.ini to avoid duplicate configuration.
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+exclude = [
+    ".git",
+    ".venv",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pytest_cache",
+    "frontend",
+    "node_modules",
+    "dist",
+    "backend/app/db/migrations",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "S"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fastapi.Body",
+    "backend.app.core.rbac.require_permission",
+    "backend.app.core.rbac.require_role",
+]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "."
+explicit_package_bases = true
+files = ["backend", "sensor"]
+ignore_missing_imports = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+check_untyped_defs = true
+exclude = [
+    "^\\.venv/",
+    "^frontend/",
+    "^tests/",
+]
+
+[tool.bandit]
+targets = ["backend", "sensor"]
+exclude_dirs = ["tests", ".venv", "frontend"]

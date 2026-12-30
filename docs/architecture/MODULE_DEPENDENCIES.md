@@ -1,7 +1,7 @@
 # AEGIS ONE — Module Dependencies & Decoupling Specifications
 
-**Document Version:** 1.0.0  
-**Status:** Approved  
+**Document Version:** 1.0.0
+**Status:** Approved
 **Governing Rule:** Downstream components must never directly depend on upstream components.
 
 ---

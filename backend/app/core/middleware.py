@@ -3,6 +3,7 @@
 Validates JWT claims against persistent revocation, session, and tenant registry
 state on authenticated requests and injects validated TenantContext into request.state.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

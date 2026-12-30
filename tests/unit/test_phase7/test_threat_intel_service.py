@@ -13,14 +13,14 @@ Covers:
 - ThreatFeedSource registration and listing.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from datetime import datetime, timezone, timedelta
 
+from backend.app.models.siem import EventCategory, EventSeverity, NormalizedSecurityEvent
 from backend.app.models.threat_intel import IndicatorType, IoCIndicator
-from backend.app.models.siem import NormalizedSecurityEvent, EventCategory, EventSeverity
-from backend.app.services.threat_intel_service import ThreatIntelligenceService
 from backend.app.services.detection_rules import Rule008ThreatIntelIoCHit, ThreatDetectionEngine
-
+from backend.app.services.threat_intel_service import ThreatIntelligenceService
 
 # ==============================================================================
 # Fixtures

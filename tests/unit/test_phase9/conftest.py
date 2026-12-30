@@ -14,15 +14,15 @@ async def isolated_orch_db(monkeypatch):
     session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
     # Patch AsyncSessionLocal in all Phase 9 service modules
+    import backend.app.connectors.registry as conn_reg
     import backend.app.db.session as db_session
-    import backend.app.services.orchestration_policy_service as pol_svc
-    import backend.app.services.playbook_service as pb_svc
-    import backend.app.services.trigger_intake_service as trig_svc
-    import backend.app.services.dry_run_simulator as dry_svc
     import backend.app.services.approval_service as app_svc
     import backend.app.services.controlled_executor as exec_svc
-    import backend.app.connectors.registry as conn_reg
+    import backend.app.services.dry_run_simulator as dry_svc
+    import backend.app.services.orchestration_policy_service as pol_svc
     import backend.app.services.outcome_service as out_svc
+    import backend.app.services.playbook_service as pb_svc
+    import backend.app.services.trigger_intake_service as trig_svc
 
     for mod in (db_session, pol_svc, pb_svc, trig_svc, dry_svc, app_svc, exec_svc, conn_reg, out_svc):
         if hasattr(mod, "AsyncSessionLocal"):

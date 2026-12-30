@@ -1,11 +1,13 @@
 """
 AEGIS ONE — Phase 9 Approvals API Endpoints
 """
+
 from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.orchestration import ApprovalRecord
 from backend.app.services.approval_service import approval_service
@@ -15,7 +17,7 @@ router = APIRouter(prefix="/orchestration/approvals", tags=["Orchestration Appro
 
 
 def _tenant_id(user: TokenPayload) -> str:
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+    return require_tenant_id(user)
 
 
 def _actor(user: TokenPayload) -> str:
@@ -66,8 +68,8 @@ async def get_approval(
 ) -> ApprovalRecord:
     try:
         return await approval_service.get_approval(approval_id, _tenant_id(user))
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found") from exc
 
 
 @router.post("/{approval_id}/approve", response_model=ApprovalRecord)
@@ -89,9 +91,9 @@ async def approve(
             require_sod=policy.require_sod,
         )
     except PermissionError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.post("/{approval_id}/reject", response_model=ApprovalRecord)
@@ -113,9 +115,9 @@ async def reject(
             require_sod=policy.require_sod,
         )
     except PermissionError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.post("/{approval_id}/cancel", response_model=ApprovalRecord)
@@ -126,7 +128,7 @@ async def cancel(
     try:
         return await approval_service.cancel_approval(approval_id, _actor(user), _tenant_id(user))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.post("/{approval_id}/revoke", response_model=ApprovalRecord)
@@ -137,4 +139,4 @@ async def revoke(
     try:
         return await approval_service.revoke_approval(approval_id, _actor(user), _tenant_id(user))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

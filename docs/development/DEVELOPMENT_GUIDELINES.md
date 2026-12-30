@@ -1,7 +1,7 @@
 # AEGIS ONE — Engineering & Development Guidelines
 
-**Document Version:** 1.0.0  
-**Status:** Approved  
+**Document Version:** 1.0.0
+**Status:** Approved
 **Language Standards:** Python 3.11+ / TypeScript 5+
 
 ---

@@ -46,12 +46,24 @@ def split_sql_statements(sql: str) -> List[str]:
     in_double = False
     in_line_comment = False
     in_block_comment = False
+    dollar_tag: Optional[str] = None
     i = 0
     n = len(sql)
 
     while i < n:
         c = sql[i]
         c2 = sql[i : i + 2] if i + 1 < n else ""
+
+        # Handle PostgreSQL dollar-quoted strings ($$...$$ or $tag$...$tag$)
+        if dollar_tag is not None:
+            if sql.startswith(dollar_tag, i):
+                current.append(dollar_tag)
+                i += len(dollar_tag)
+                dollar_tag = None
+                continue
+            current.append(c)
+            i += 1
+            continue
 
         # Handle line comments (-- ...)
         if in_line_comment:
@@ -79,6 +91,17 @@ def split_sql_statements(sql: str) -> List[str]:
             in_line_comment = True
             i += 2
             continue
+
+        # Start of PostgreSQL dollar-quoted string ($$ or $tag$)
+        if not in_single and not in_double and c == "$":
+            end_idx = sql.find("$", i + 1)
+            if end_idx != -1:
+                tag_body = sql[i + 1 : end_idx]
+                if tag_body == "" or (tag_body.replace("_", "").isalnum() and not tag_body[0].isdigit()):
+                    dollar_tag = sql[i : end_idx + 1]
+                    current.append(dollar_tag)
+                    i = end_idx + 1
+                    continue
 
         # Start of block comment
         if not in_single and not in_double and c2 == "/*":
@@ -176,6 +199,22 @@ EXPECTED_SCHEMA_INVENTORY: Dict[str, Set[str]] = {
         "iam_revoked_tokens",
         "iam_invitations",
     },
+    "0011": {"audit_ledger"},
+    "0012": {"network_flow_rollups", "dns_security_logs"},
+    "0013": {"app_security_assessments", "app_security_findings"},
+    "0014": {"data_security_assessments", "data_security_findings"},
+    "0015": {"cloud_security_assessments", "cloud_security_findings"},
+    "0016": {"ai_security_assessments", "ai_security_findings"},
+    "0017": {"zero_trust_evaluations", "zero_trust_findings"},
+    "0018": {"email_security_assessments", "email_security_findings"},
+    "0019": {"mobile_security_assessments", "mobile_security_findings"},
+    "0020": {"iot_security_assessments", "iot_security_findings"},
+    "0021": {"compliance_assessments", "compliance_controls"},
+    "0022": {"fleet_nodes"},
+    "0023": set(),
+    "0024": {"iam_session_recovery_challenges"},
+    "0025": {"endpoints", "fim_events"},
+    "0026": set(),
 }
 
 
@@ -305,8 +344,9 @@ class MigrationManager:
             return False
         elif len(present) == len(expected_tables):
             # Complete schema already present: adopt baseline
-            await conn.exec_driver_sql(
-                f"INSERT INTO schema_migrations (version, checksum) VALUES ('{version}', '{expected_checksum}')"
+            await conn.execute(
+                text("INSERT INTO schema_migrations (version, checksum) VALUES (:version, :checksum)"),
+                {"version": version, "checksum": expected_checksum},
             )
             return True
         else:
@@ -356,12 +396,14 @@ class MigrationManager:
 
                 # 5. Update ledger
                 if direction == "up":
-                    await conn.exec_driver_sql(
-                        f"INSERT INTO schema_migrations (version, checksum) VALUES ('{version}', '{checksum}')"
+                    await conn.execute(
+                        text("INSERT INTO schema_migrations (version, checksum) VALUES (:version, :checksum)"),
+                        {"version": version, "checksum": checksum},
                     )
                 elif direction == "down":
-                    await conn.exec_driver_sql(
-                        f"DELETE FROM schema_migrations WHERE version = '{version}'"
+                    await conn.execute(
+                        text("DELETE FROM schema_migrations WHERE version = :version"),
+                        {"version": version},
                     )
 
         else:
@@ -388,12 +430,14 @@ class MigrationManager:
 
                     # 4. Update ledger
                     if direction == "up":
-                        await conn.exec_driver_sql(
-                            f"INSERT INTO schema_migrations (version, checksum) VALUES ('{version}', '{checksum}')"
+                        await conn.execute(
+                            text("INSERT INTO schema_migrations (version, checksum) VALUES (:version, :checksum)"),
+                            {"version": version, "checksum": checksum},
                         )
                     elif direction == "down":
-                        await conn.exec_driver_sql(
-                            f"DELETE FROM schema_migrations WHERE version = '{version}'"
+                        await conn.execute(
+                            text("DELETE FROM schema_migrations WHERE version = :version"),
+                            {"version": version},
                         )
 
                     await conn.exec_driver_sql("COMMIT")
@@ -446,6 +490,22 @@ class MigrationManager:
     async def rollback_phase10b_migration(self, engine: AsyncEngine) -> List[str]:
         """Rollback Phase 10.1B Tenant Session Lifecycle tables cleanly (downgrade)."""
         return await self.execute_migration(engine, "0010", "down")
+
+    async def apply_phase11_audit_migration(self, engine: AsyncEngine) -> List[str]:
+        """Apply persistent audit_ledger table forward migration."""
+        return await self.execute_migration(engine, "0011", "up")
+
+    async def rollback_phase11_audit_migration(self, engine: AsyncEngine) -> List[str]:
+        """Rollback persistent audit_ledger table cleanly (downgrade)."""
+        return await self.execute_migration(engine, "0011", "down")
+
+    async def apply_phase8_ndr_core_migration(self, engine: AsyncEngine) -> List[str]:
+        """Apply Phase 8.2-8.4 NDR flow rollups & DNS security logs forward migration."""
+        return await self.execute_migration(engine, "0012", "up")
+
+    async def rollback_phase8_ndr_core_migration(self, engine: AsyncEngine) -> List[str]:
+        """Rollback Phase 8.2-8.4 NDR flow rollups & DNS security logs tables cleanly."""
+        return await self.execute_migration(engine, "0012", "down")
 
 
 migration_manager = MigrationManager()

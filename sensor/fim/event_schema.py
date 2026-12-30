@@ -83,9 +83,7 @@ class FIMEvent:
         self.event_id: str = str(uuid.uuid4())
         self.schema_version: str = self.SCHEMA_VERSION
         self.event_type: FIMEventType = event_type
-        self.severity: FIMEventSeverity = severity or _EVENT_SEVERITY_MAP.get(
-            event_type, FIMEventSeverity.INFO
-        )
+        self.severity: FIMEventSeverity = severity or _EVENT_SEVERITY_MAP.get(event_type, FIMEventSeverity.INFO)
         self.timestamp: str = datetime.now(timezone.utc).isoformat()
         self.device_id: str = device_id
         self.hostname: str = hostname

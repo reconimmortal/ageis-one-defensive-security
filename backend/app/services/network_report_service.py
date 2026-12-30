@@ -9,14 +9,14 @@ Provides:
 - Audit ledger emission for all report generations and exports.
 """
 
-from datetime import datetime, timezone
 import hashlib
 import hmac
 import html
 import io
 import logging
-from typing import Any, Dict, List, Optional
 import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
 
 from backend.app.audit.service import audit_service
 from backend.app.models.network import (
@@ -25,8 +25,6 @@ from backend.app.models.network import (
 )
 from backend.app.services.network_asset_service import network_asset_service
 from backend.app.services.network_dashboard_service import network_dashboard_service
-from backend.app.services.siem_service import siem_service
-from backend.app.services.threat_intel_service import threat_intel_service
 
 logger = logging.getLogger("aegis.backend.network_report_service")
 
@@ -76,7 +74,9 @@ class NetworkReportService:
             "total_network_assets": overview.total_assets,
             "authorized_assets": overview.authorized_assets,
             "unauthorized_flagged_assets": overview.unauthorized_flagged_assets,
-            "total_flow_volume_mb": round((overview.total_bytes_inbound + overview.total_bytes_outbound) / (1024 * 1024), 2),
+            "total_flow_volume_mb": round(
+                (overview.total_bytes_inbound + overview.total_bytes_outbound) / (1024 * 1024), 2
+            ),
             "critical_alerts_count": threats.severity_breakdown.get("CRITICAL", 0),
             "high_alerts_count": threats.severity_breakdown.get("HIGH", 0),
             "summary_narrative": (
@@ -169,14 +169,36 @@ class NetworkReportService:
 
         # 10. MITRE ATT&CK Mappings
         mitre_mappings = [
-            {"technique_id": "T1071.004", "tactic": "Command and Control", "name": "DNS Tunneling", "rule_id": "RULE-011"},
-            {"technique_id": "T1046", "tactic": "Discovery", "name": "Network Service Discovery", "rule_id": "RULE-010"},
-            {"technique_id": "T1021.002", "tactic": "Lateral Movement", "name": "SMB/Windows Admin Shares", "rule_id": "RULE-013"},
-            {"technique_id": "T1048", "tactic": "Exfiltration", "name": "Exfiltration Over Alternative Protocol", "rule_id": "RULE-014"},
+            {
+                "technique_id": "T1071.004",
+                "tactic": "Command and Control",
+                "name": "DNS Tunneling",
+                "rule_id": "RULE-011",
+            },
+            {
+                "technique_id": "T1046",
+                "tactic": "Discovery",
+                "name": "Network Service Discovery",
+                "rule_id": "RULE-010",
+            },
+            {
+                "technique_id": "T1021.002",
+                "tactic": "Lateral Movement",
+                "name": "SMB/Windows Admin Shares",
+                "rule_id": "RULE-013",
+            },
+            {
+                "technique_id": "T1048",
+                "tactic": "Exfiltration",
+                "name": "Exfiltration Over Alternative Protocol",
+                "rule_id": "RULE-014",
+            },
         ]
 
         # Generate Cryptographic HMAC Signature
-        payload_to_sign = f"{tenant_id}:{report_id}:{now.isoformat()}:{overview.total_assets}:{threats.total_network_alerts}"
+        payload_to_sign = (
+            f"{tenant_id}:{report_id}:{now.isoformat()}:{overview.total_assets}:{threats.total_network_alerts}"
+        )
         sig = hmac.new(REPORT_HMAC_SECRET, payload_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
 
         response = ReportGenerateResponse(
@@ -233,7 +255,17 @@ class NetworkReportService:
 
         output = io.StringIO()
         if section == "assets":
-            headers = ["Asset ID", "IP Address", "MAC Address", "Hostname", "Status", "Device Conf", "OS Conf", "Open Ports", "Last Seen"]
+            headers = [
+                "Asset ID",
+                "IP Address",
+                "MAC Address",
+                "Hostname",
+                "Status",
+                "Device Conf",
+                "OS Conf",
+                "Open Ports",
+                "Last Seen",
+            ]
             output.write(",".join(headers) + "\n")
             for a in rep.asset_inventory:
                 row = [
@@ -250,7 +282,17 @@ class NetworkReportService:
                 output.write(",".join(row) + "\n")
 
         elif section == "threats":
-            headers = ["Alert ID", "Rule ID", "Title", "Severity", "Confidence", "Source IP", "Destination IP", "Technique ID", "Timestamp"]
+            headers = [
+                "Alert ID",
+                "Rule ID",
+                "Title",
+                "Severity",
+                "Confidence",
+                "Source IP",
+                "Destination IP",
+                "Technique ID",
+                "Timestamp",
+            ]
             output.write(",".join(headers) + "\n")
             for d in rep.detection_findings:
                 row = [

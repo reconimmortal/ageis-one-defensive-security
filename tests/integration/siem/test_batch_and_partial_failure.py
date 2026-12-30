@@ -9,7 +9,7 @@ Validates:
 """
 
 import uuid
-from datetime import datetime, timezone
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient

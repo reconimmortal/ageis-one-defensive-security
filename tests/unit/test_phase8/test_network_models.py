@@ -1,7 +1,5 @@
 """Unit tests for Phase 8 Network Security and Passive Telemetry Data Models."""
 
-import math
-from datetime import datetime, timezone
 import pytest
 from pydantic import ValidationError
 
@@ -12,7 +10,6 @@ from backend.app.models.network import (
     NetworkAssetRecord,
     NetworkDirection,
     PassiveTelemetryEvent,
-    TelemetryIngestPayload,
     TelemetryScope,
 )
 

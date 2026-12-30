@@ -7,6 +7,7 @@ Avoids arbitrary risk scores by producing a full mathematical RiskExplanation.
 """
 
 from typing import List, Optional
+
 from backend.app.models.siem import (
     DetectionAlert,
     EventCategory,
@@ -61,9 +62,7 @@ class RiskScoringEngine:
         raw_score = (base_score * confidence * asset_weight * freq_factor) + correlation_boost
         final_score = round(max(0.0, min(100.0, raw_score)), 2)
 
-        formula = (
-            f"Risk calculation: Min(100.0, ({base_score} * {confidence} * {asset_weight} * {freq_factor}) + {correlation_boost}) = {final_score}"
-        )
+        formula = f"Risk calculation: Min(100.0, ({base_score} * {confidence} * {asset_weight} * {freq_factor}) + {correlation_boost}) = {final_score}"
         rationale = (
             f"Base severity '{alert.severity.value}' ({base_score}) scaled by confidence ({confidence:.2f}), "
             f"asset weight ({asset_weight:.2f}), frequency factor ({freq_factor:.2f}) across {event_frequency} event(s), "
@@ -111,10 +110,7 @@ class RiskScoringEngine:
             or EventCategory.IDENTITY in categories
             or EventCategory.PRIVILEGE in categories
         )
-        has_endpoint = bool(
-            EventCategory.ENDPOINT_FIM in categories
-            or EventCategory.ENDPOINT_PROCESS in categories
-        )
+        has_endpoint = bool(EventCategory.ENDPOINT_FIM in categories or EventCategory.ENDPOINT_PROCESS in categories)
         has_compound = EventCategory.CORRELATION in categories
 
         if (has_identity and has_endpoint) or has_compound:
@@ -127,9 +123,7 @@ class RiskScoringEngine:
         raw_score = (base_score * confidence * asset_factor * freq_factor) + correlation_boost
         final_score = round(max(0.0, min(100.0, raw_score)), 2)
 
-        formula = (
-            f"Risk calculation: Min(100.0, ({base_score} * {confidence:.2f} * {asset_factor:.2f} * {freq_factor:.2f}) + {correlation_boost}) = {final_score}"
-        )
+        formula = f"Risk calculation: Min(100.0, ({base_score} * {confidence:.2f} * {asset_factor:.2f} * {freq_factor:.2f}) + {correlation_boost}) = {final_score}"
         rationale = (
             f"Base severity '{severity.value}' ({base_score}) scaled by average confidence ({confidence:.2f}), "
             f"asset factor ({asset_factor:.2f}), frequency factor ({freq_factor:.2f}) across {total_event_count} event(s), "

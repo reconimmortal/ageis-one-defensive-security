@@ -7,6 +7,7 @@ and registers versioned API routers.
 import uuid
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
+
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -58,16 +59,38 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan context manager for startup and graceful shutdown."""
     # Startup lifecycle
     setup_logging(log_level=settings.LOG_LEVEL, log_format=settings.LOG_FORMAT)
+    from backend.app.audit.service import audit_service
+    from backend.app.services.endpoint_service import endpoint_service
+    from backend.app.services.network_ndr_service import network_ndr_service
+    from backend.app.services.security_graph_service import security_graph_service
+    from backend.app.services.siem_service import siem_service
+    from backend.app.services.threat_intel_service import threat_intel_service
+
+    loaded_audit = await audit_service.aload_from_db(engine)
+    await endpoint_service.aload_from_db(engine)
+    await siem_service.aload_from_db(engine)
+    await threat_intel_service.aload_from_db(engine)
+    await security_graph_service.aload_from_db(engine)
+    await network_ndr_service.aload_from_db(engine)
     logger.info(
         f"Starting {settings.AEGIS_PLATFORM_NAME} Central Management Plane",
-        extra={"extra_data": {"instance_id": settings.AEGIS_INSTANCE_ID, "env": settings.AEGIS_ENV}},
+        extra={
+            "extra_data": {
+                "instance_id": settings.AEGIS_INSTANCE_ID,
+                "env": settings.AEGIS_ENV,
+                "audit_entries_loaded": loaded_audit,
+            }
+        },
     )
 
     yield
 
     # Shutdown lifecycle
-    logger.info(f"Shutting down {settings.AEGIS_PLATFORM_NAME}. Draining orchestration executor and disposing database connection pool...")
+    logger.info(
+        f"Shutting down {settings.AEGIS_PLATFORM_NAME}. Draining orchestration executor and disposing database connection pool..."
+    )
     from backend.app.services.controlled_executor import controlled_executor
+
     await controlled_executor.shutdown_drain()
     await engine.dispose()
     logger.info("Graceful shutdown complete.")

@@ -8,6 +8,7 @@ Safety invariants:
 - All dossier exports are HMAC-SHA256 signed
 - Strict tenant_id isolation on all queries
 """
+
 from __future__ import annotations
 
 import csv
@@ -24,8 +25,8 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from backend.app.core.config import settings
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models.orchestration_orm import OrchExecutionOutcome
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.models.orchestration import ExecutionOutcome, ExecutionRun, RunStatus, StepStatus
 from backend.app.services.controlled_executor import controlled_executor
 from backend.app.services.network_report_service import sanitize_csv_cell
@@ -35,7 +36,11 @@ logger = logging.getLogger(__name__)
 
 def _sign_dossier(payload: dict) -> str:
     canonical = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"))
-    secret_raw = settings.AEGIS_SECRET_KEY.get_secret_value() if hasattr(settings.AEGIS_SECRET_KEY, "get_secret_value") else str(settings.AEGIS_SECRET_KEY)
+    secret_raw = (
+        settings.AEGIS_SECRET_KEY.get_secret_value()
+        if hasattr(settings.AEGIS_SECRET_KEY, "get_secret_value")
+        else str(settings.AEGIS_SECRET_KEY)
+    )
     return hmac.new(
         secret_raw.encode("utf-8"),
         canonical.encode("utf-8"),
@@ -100,7 +105,9 @@ class OutcomeService:
                 )
                 session.add(row)
 
-        logger.info("orchestration_outcome_recorded", extra={"outcome_id": outcome_id, "run_id": run_id, "tenant": tenant_id})
+        logger.info(
+            "orchestration_outcome_recorded", extra={"outcome_id": outcome_id, "run_id": run_id, "tenant": tenant_id}
+        )
         return self._row_to_model(row)
 
     async def get_outcome(self, run_id: str, tenant_id: str) -> Optional[ExecutionOutcome]:
@@ -203,25 +210,37 @@ class OutcomeService:
         outcomes = await self.list_outcomes(tenant_id, limit=500)
         buf = io.StringIO()
         writer = csv.writer(buf)
-        writer.writerow([
-            "outcome_id", "run_id", "playbook_id", "overall_status",
-            "steps_succeeded", "steps_failed", "steps_timed_out",
-            "analyst_feedback", "analyst_notes", "dossier_digest", "recorded_at",
-        ])
+        writer.writerow(
+            [
+                "outcome_id",
+                "run_id",
+                "playbook_id",
+                "overall_status",
+                "steps_succeeded",
+                "steps_failed",
+                "steps_timed_out",
+                "analyst_feedback",
+                "analyst_notes",
+                "dossier_digest",
+                "recorded_at",
+            ]
+        )
         for o in outcomes:
-            writer.writerow([
-                sanitize_csv_cell(o.outcome_id),
-                sanitize_csv_cell(o.run_id),
-                sanitize_csv_cell(o.playbook_id),
-                sanitize_csv_cell(o.overall_status.value),
-                o.steps_succeeded,
-                o.steps_failed,
-                o.steps_timed_out,
-                sanitize_csv_cell(o.analyst_feedback or ""),
-                sanitize_csv_cell(o.analyst_notes or ""),
-                sanitize_csv_cell(o.dossier_digest or ""),
-                sanitize_csv_cell(o.recorded_at.isoformat()),
-            ])
+            writer.writerow(
+                [
+                    sanitize_csv_cell(o.outcome_id),
+                    sanitize_csv_cell(o.run_id),
+                    sanitize_csv_cell(o.playbook_id),
+                    sanitize_csv_cell(o.overall_status.value),
+                    o.steps_succeeded,
+                    o.steps_failed,
+                    o.steps_timed_out,
+                    sanitize_csv_cell(o.analyst_feedback or ""),
+                    sanitize_csv_cell(o.analyst_notes or ""),
+                    sanitize_csv_cell(o.dossier_digest or ""),
+                    sanitize_csv_cell(o.recorded_at.isoformat()),
+                ]
+            )
         return buf.getvalue()
 
     async def export_html(self, run_id: str, tenant_id: str) -> str:

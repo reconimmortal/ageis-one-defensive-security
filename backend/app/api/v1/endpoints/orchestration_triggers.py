@@ -1,10 +1,12 @@
 """
 AEGIS ONE — Phase 9 Triggers API Endpoints
 """
+
 from typing import Any, Dict, List
+
 from fastapi import APIRouter, Depends, status
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.orchestration import TriggerEnvelope
 from backend.app.services.trigger_intake_service import trigger_intake_service
@@ -13,7 +15,7 @@ router = APIRouter(prefix="/orchestration/triggers", tags=["Orchestration Trigge
 
 
 def _tenant_id(user: TokenPayload) -> str:
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+    return require_tenant_id(user)
 
 
 def _actor(user: TokenPayload) -> str:

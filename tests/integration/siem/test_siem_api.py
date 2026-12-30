@@ -10,14 +10,12 @@ Covers:
 """
 
 import uuid
-from datetime import datetime, timezone
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
 
 from backend.app.services.iam_service import iam_service
-from backend.app.services.siem_service import siem_service
-
 
 # --- Fixtures ---
 
@@ -87,7 +85,7 @@ async def unprivileged_token(async_client: AsyncClient):
 async def test_siem_event_ingest_and_deduplication(async_client: AsyncClient, analyst_token: str):
     """Test standard event ingestion and SHA-256 deduplication."""
     headers = {"Authorization": f"Bearer {analyst_token}"}
-    
+
     unique_suffix = uuid.uuid4().hex[:6]
     event_payload = {
         "source": "sensor_fim",
@@ -98,7 +96,7 @@ async def test_siem_event_ingest_and_deduplication(async_client: AsyncClient, an
         "user_id": "SYSTEM",
         "details": {"path": "C:\\Windows\\System32\\drivers\\etc\\hosts"},
     }
-    
+
     # 1. Ingest event first time
     res1 = await async_client.post("/api/v1/siem/events/ingest", json=event_payload, headers=headers)
     assert res1.status_code == 200
@@ -122,7 +120,7 @@ async def test_siem_rule_trigger_and_incident_creation(async_client: AsyncClient
     """Test that ingesting 5 failed logins triggers RULE-001 and correlates into an incident."""
     headers = {"Authorization": f"Bearer {analyst_token}"}
     victim_user = f"victim_{uuid.uuid4().hex[:6]}"
-    
+
     # Ingest 5 distinct failed login events
     for i in range(5):
         event_payload = {
@@ -159,7 +157,7 @@ async def test_siem_rule_trigger_and_incident_creation(async_client: AsyncClient
 async def test_siem_incident_lifecycle_and_triage(async_client: AsyncClient, analyst_token: str):
     """Test incident retrieval and status update (triage lifecycle)."""
     headers = {"Authorization": f"Bearer {analyst_token}"}
-    
+
     # Get current incidents
     res = await async_client.get("/api/v1/siem/incidents", headers=headers)
     assert res.status_code == 200
@@ -186,7 +184,7 @@ async def test_siem_incident_lifecycle_and_triage(async_client: AsyncClient, ana
 async def test_siem_detection_rules_and_toggle(async_client: AsyncClient, admin_token: str):
     """Test listing rules and toggling rule active state."""
     headers = {"Authorization": f"Bearer {admin_token}"}
-    
+
     # List rules
     res = await async_client.get("/api/v1/siem/rules", headers=headers)
     assert res.status_code == 200
@@ -229,7 +227,7 @@ async def test_siem_detection_rules_and_toggle(async_client: AsyncClient, admin_
 async def test_siem_graph_and_dashboard_endpoints(async_client: AsyncClient, analyst_token: str):
     """Test context graph and dashboard metrics endpoints."""
     headers = {"Authorization": f"Bearer {analyst_token}"}
-    
+
     # Graph endpoint
     res_graph = await async_client.get("/api/v1/siem/graph", headers=headers)
     assert res_graph.status_code == 200

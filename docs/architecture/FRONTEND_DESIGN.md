@@ -1,8 +1,8 @@
 # AEGIS ONE — Frontend Architecture & Console Design
 
-**Document Version:** 1.0.0  
-**Phase:** Phase 2 (Technical Design)  
-**Status:** In Review / Design Baseline  
+**Document Version:** 1.0.0
+**Phase:** Phase 2 (Technical Design)
+**Status:** In Review / Design Baseline
 **Target Runtime:** React 18+ / TypeScript 5+ / Vite / TailwindCSS
 
 ---

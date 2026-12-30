@@ -2,9 +2,10 @@
 AEGIS ONE — Phase 9 Orchestration Policy API Endpoints
 Manages per-tenant orchestration policies including emergency halt.
 """
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.orchestration import TenantOrchestrationPolicy
 from backend.app.services.orchestration_policy_service import orchestration_policy_service
@@ -13,7 +14,7 @@ router = APIRouter(prefix="/orchestration/policy", tags=["Orchestration Policy"]
 
 
 def _tenant_id(user: TokenPayload) -> str:
-    return getattr(user, "organization_id", None) or getattr(user, "tenant_id", "default-tenant")
+    return require_tenant_id(user)
 
 
 @router.get("", response_model=TenantOrchestrationPolicy)

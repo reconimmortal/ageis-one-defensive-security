@@ -1,6 +1,6 @@
 # AEGIS ONE — Telemetry & Control Data Flow Specification
 
-**Document Version:** 1.0.0  
+**Document Version:** 1.0.0
 **Status:** Approved
 
 ---

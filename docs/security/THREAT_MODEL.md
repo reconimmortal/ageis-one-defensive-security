@@ -1,7 +1,7 @@
 # AEGIS ONE — Platform Threat Model (STRIDE & MITRE ATT&CK)
 
-**Document Version:** 1.0.0  
-**Status:** Approved  
+**Document Version:** 1.0.0
+**Status:** Approved
 **Methodology:** Microsoft STRIDE & MITRE ATT&CK Framework
 
 ---

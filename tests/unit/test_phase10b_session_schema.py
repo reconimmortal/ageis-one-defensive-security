@@ -8,6 +8,7 @@ and negative integrity constraints.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+
 import pytest
 import pytest_asyncio
 from sqlalchemy import event, select
@@ -47,13 +48,14 @@ async def migrated_session_factory():
 def test_orm_tables_columns_and_indexes_match_migration_0010():
     """Verify ORM metadata matches every table, column, FK, unique constraint, and index in 0010."""
     tables = Base.metadata.tables
-    assert set(tables.keys()) == {
+    migration_0010_tables = {
         "iam_tenants",
         "iam_users",
         "iam_sessions",
         "iam_revoked_tokens",
         "iam_invitations",
     }
+    assert migration_0010_tables.issubset(set(tables.keys()))
 
     # iam_tenants
     t_tenants = tables["iam_tenants"]

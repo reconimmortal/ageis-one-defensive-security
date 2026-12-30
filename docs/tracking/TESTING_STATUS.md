@@ -1,6 +1,6 @@
 # AEGIS ONE — Testing & Quality Assurance Status
 
-**QA Standard:** OWASP ASVS v4.0.3, NIST SSDF, ISO/IEC 25010  
+**QA Standard:** OWASP ASVS v4.0.3, NIST SSDF, ISO/IEC 25010
 **Testing Philosophy:** No feature is marked implemented without automated unit and integration tests. No module is marked production-ready without security validation.
 
 ---

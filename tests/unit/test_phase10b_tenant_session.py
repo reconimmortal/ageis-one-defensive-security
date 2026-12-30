@@ -43,6 +43,7 @@ async def isolated_app(monkeypatch):
         cursor.close()
 
     await migration_manager.apply_phase10b_migration(engine)
+    await migration_manager.execute_migration(engine, "0024", "up")
     factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
     monkeypatch.setattr("backend.app.core.middleware.AsyncSessionLocal", factory)
@@ -473,7 +474,13 @@ async def test_si09_browser_cookie_csrf_vs_api_client_separation(isolated_app):
     refresh_cookie_hdr = next(h for h in set_cookie_headers if "aegis_refresh_token=" in h)
     assert "httponly" in refresh_cookie_hdr.lower()
     assert "samesite=strict" in refresh_cookie_hdr.lower()
-    assert "path=/api/v1/auth/refresh" in refresh_cookie_hdr.lower()
+    assert "path=/api/v1/auth;" in refresh_cookie_hdr.lower() or "path=/api/v1/auth " in refresh_cookie_hdr.lower() or refresh_cookie_hdr.lower().endswith("path=/api/v1/auth")
+    assert "max-age=" in refresh_cookie_hdr.lower()
+
+    csrf_cookie_hdr = next(h for h in set_cookie_headers if "aegis_csrf=" in h)
+    assert "httponly" not in csrf_cookie_hdr.lower()
+    assert "samesite=strict" in csrf_cookie_hdr.lower()
+    assert "path=/;" in csrf_cookie_hdr.lower() or csrf_cookie_hdr.lower().endswith("path=/")
 
     csrf_cookie = b_login.cookies.get("aegis_csrf")
     refresh_cookie = b_login.cookies.get("aegis_refresh_token")

@@ -14,8 +14,16 @@ export const SvgTimeSeriesChart: React.FC<SvgTimeSeriesChartProps> = ({
 
   if (!data || data.length === 0) {
     return (
-      <div className="flex items-center justify-center h-48 bg-slate-900/40 rounded-lg border border-slate-800 text-slate-500 font-mono text-xs">
-        No time-series telemetry recorded for selected window
+      <div
+        role="status"
+        className="flex flex-col items-center justify-center h-48 px-4 text-center bg-slate-900/40 rounded-lg border border-dashed border-slate-800 space-y-1.5"
+      >
+        <span className="text-slate-300 font-mono text-xs font-medium">
+          No time-series telemetry recorded for selected window
+        </span>
+        <span className="text-slate-500 text-[11px] leading-relaxed">
+          Register an authenticated passive adapter in Pipeline Health or widen the date-range filter.
+        </span>
       </div>
     );
   }
@@ -38,9 +46,6 @@ export const SvgTimeSeriesChart: React.FC<SvgTimeSeriesChartProps> = ({
   const inboundPoints = data.map((d, i) => `${getX(i)},${getY(d.inbound_bytes)}`).join(' ');
   const outboundPoints = data.map((d, i) => `${getX(i)},${getY(d.outbound_bytes)}`).join(' ');
   const internalPoints = data.map((d, i) => `${getX(i)},${getY(d.internal_bytes)}`).join(' ');
-
-  const inboundArea = `${getX(0)},${padding.top + chartHeight} ${inboundPoints} ${getX(data.length - 1)},${padding.top + chartHeight}`;
-  const outboundArea = `${getX(0)},${padding.top + chartHeight} ${outboundPoints} ${getX(data.length - 1)},${padding.top + chartHeight}`;
 
   const formatBytes = (b: number) => {
     if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
@@ -73,17 +78,6 @@ export const SvgTimeSeriesChart: React.FC<SvgTimeSeriesChartProps> = ({
         className="w-full h-auto overflow-visible"
         onMouseLeave={() => setHoveredIdx(null)}
       >
-        <defs>
-          <linearGradient id="outboundGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.0" />
-          </linearGradient>
-          <linearGradient id="inboundGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#34d399" stopOpacity="0.20" />
-            <stop offset="100%" stopColor="#34d399" stopOpacity="0.0" />
-          </linearGradient>
-        </defs>
-
         {/* Grid Lines */}
         {[0, 0.25, 0.5, 0.75, 1].map((pct, idx) => {
           const y = padding.top + chartHeight * (1 - pct);
@@ -94,15 +88,15 @@ export const SvgTimeSeriesChart: React.FC<SvgTimeSeriesChartProps> = ({
                 y1={y}
                 x2={padding.left + chartWidth}
                 y2={y}
-                stroke="#334155"
+                stroke="#1e293b"
                 strokeDasharray="3 3"
-                strokeWidth="0.8"
+                strokeWidth="1"
               />
               <text
-                x={padding.left - 6}
-                y={y + 3}
-                fill="#64748b"
-                fontSize="9"
+                x={padding.left - 8}
+                y={y + 4}
+                fill="#94a3b8"
+                fontSize="11"
                 fontFamily="monospace"
                 textAnchor="end"
               >
@@ -111,10 +105,6 @@ export const SvgTimeSeriesChart: React.FC<SvgTimeSeriesChartProps> = ({
             </g>
           );
         })}
-
-        {/* Areas */}
-        <polygon points={outboundArea} fill="url(#outboundGrad)" />
-        <polygon points={inboundArea} fill="url(#inboundGrad)" />
 
         {/* Lines */}
         <polyline
@@ -148,9 +138,9 @@ export const SvgTimeSeriesChart: React.FC<SvgTimeSeriesChartProps> = ({
             <text
               key={idx}
               x={x}
-              y={height - 8}
-              fill="#64748b"
-              fontSize="9"
+              y={height - 6}
+              fill="#94a3b8"
+              fontSize="11"
               fontFamily="monospace"
               textAnchor="middle"
             >

@@ -1,7 +1,7 @@
 # AEGIS ONE — Multi-Tier Testing & QA Strategy
 
-**Document Version:** 1.0.0  
-**Status:** Approved  
+**Document Version:** 1.0.0
+**Status:** Approved
 **Quality Benchmark:** ISO/IEC 25010 & OWASP ASVS v4.0.3
 
 ---

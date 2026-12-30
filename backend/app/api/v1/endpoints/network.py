@@ -21,11 +21,12 @@ SECURITY CONTROLS:
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from backend.app.core.rbac import PermissionCode, require_permission
+from backend.app.core.rbac import PermissionCode, require_permission, require_tenant_id
 from backend.app.core.security import TokenPayload
 from backend.app.models.network import (
     AdapterRegisterRequest,
@@ -34,12 +35,10 @@ from backend.app.models.network import (
     AssetFlagRequest,
     AssetLifecycleStatus,
     NetworkAdapterRecord,
-    NetworkAssetRecord,
     NetworkDashboardOverviewResponse,
     NetworkHealthResponse,
     NetworkInvestigationResponse,
     NetworkThreatMonitoringResponse,
-    PassiveTelemetryEvent,
     ReportGenerateRequest,
     ReportGenerateResponse,
     TelemetryIngestPayload,
@@ -47,6 +46,12 @@ from backend.app.models.network import (
 )
 from backend.app.services.network_asset_service import network_asset_service
 from backend.app.services.network_dashboard_service import network_dashboard_service
+from backend.app.services.network_ndr_service import (
+    DnsQueryObservation,
+    FlowObservation,
+    TlsHandshakeObservation,
+    network_ndr_service,
+)
 from backend.app.services.network_report_service import network_report_service
 
 logger = logging.getLogger("aegis.backend.api.network")
@@ -57,6 +62,7 @@ router = APIRouter()
 # ==============================================================================
 # Adapter Authentication Helper
 # ==============================================================================
+
 
 def get_authenticated_adapter(
     x_adapter_key: Optional[str] = Header(None, alias="X-Adapter-Key"),
@@ -90,6 +96,7 @@ def get_authenticated_adapter(
 # Telemetry Ingestion Endpoint
 # ==============================================================================
 
+
 @router.post(
     "/telemetry/ingest",
     response_model=TelemetryIngestResponse,
@@ -99,7 +106,7 @@ async def ingest_network_telemetry(
     payload: TelemetryIngestPayload,
     request: Request,
     adapter: NetworkAdapterRecord = Depends(get_authenticated_adapter),
-) -> TelemetryIngestResponse:
+) -> Union[TelemetryIngestResponse, JSONResponse]:
     """Ingest a batch of passive network telemetry.
 
     Enforces:
@@ -141,6 +148,7 @@ async def ingest_network_telemetry(
 # ==============================================================================
 # Asset Inventory & Governance Endpoints
 # ==============================================================================
+
 
 @router.get(
     "/assets",
@@ -253,6 +261,7 @@ async def flag_unauthorized_network_asset(
 # Adapter Management Endpoints
 # ==============================================================================
 
+
 @router.get(
     "/adapters",
     summary="List registered network telemetry adapters",
@@ -358,6 +367,7 @@ async def deactivate_adapter(
 # Phase 8.6 Dashboard, Health & Investigation Endpoints
 # ==============================================================================
 
+
 @router.get(
     "/dashboard/overview",
     response_model=NetworkDashboardOverviewResponse,
@@ -368,7 +378,7 @@ def get_network_dashboard_overview(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> NetworkDashboardOverviewResponse:
     """Retrieve aggregated network overview KPIs, time-series, and protocol distribution."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     win = window if isinstance(window, str) else "24h"
     return network_dashboard_service.get_overview(tenant_id=tenant_id, window=win)
 
@@ -384,7 +394,7 @@ def get_network_threat_monitoring(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ALERTS_READ)),
 ) -> NetworkThreatMonitoringResponse:
     """Retrieve network-specific threat detections, top suspicious assets, and correlated incidents."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     sev = severity if isinstance(severity, str) else None
     lim = limit if isinstance(limit, int) else 50
     return network_dashboard_service.get_threat_monitoring(tenant_id=tenant_id, limit=lim, severity=sev)
@@ -400,7 +410,7 @@ def get_network_asset_investigation(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> NetworkInvestigationResponse:
     """Retrieve deep forensic investigation view: observed flows, DNS links, IOC matches, and AI hypothesis."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     investigation = network_dashboard_service.get_investigation(tenant_id=tenant_id, asset_id=asset_id)
     if not investigation:
         raise HTTPException(
@@ -419,13 +429,14 @@ def get_network_pipeline_health(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> NetworkHealthResponse:
     """Retrieve adapter health, queue depths, backpressure drops, and throughput rates."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     return network_dashboard_service.get_health(tenant_id=tenant_id)
 
 
 # ==============================================================================
 # Phase 8.6 Security Reporting Endpoints
 # ==============================================================================
+
 
 @router.post(
     "/reports/generate",
@@ -437,7 +448,7 @@ def generate_network_report(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> ReportGenerateResponse:
     """Generate structured executive and technical security report with provenance HMAC signature."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     return network_report_service.generate_report(
         tenant_id=tenant_id,
         request=payload,
@@ -455,7 +466,7 @@ def get_network_report_by_id(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> ReportGenerateResponse:
     """Retrieve previously generated report validating strict tenant boundaries."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     report = network_report_service.get_report(tenant_id=tenant_id, report_id=report_id)
     if not report:
         raise HTTPException(
@@ -475,7 +486,7 @@ def export_network_report_csv(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> Response:
     """Export report section as CSV with neutralization of formula injection (=, +, -, @, \\t, \\r)."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     sec = section if isinstance(section, str) else "assets"
     csv_content = network_report_service.export_csv(tenant_id=tenant_id, report_id=report_id, section=sec)
     if csv_content is None:
@@ -500,7 +511,7 @@ def export_network_report_printable_html(
     current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
 ) -> HTMLResponse:
     """Render self-contained printable report with tenant watermark and audit verification code."""
-    tenant_id = getattr(current_user, "tenant_id", None) or getattr(current_user, "organization_id", "system")
+    tenant_id = require_tenant_id(current_user)
     html_content = network_report_service.export_html_printable(tenant_id=tenant_id, report_id=report_id)
     if html_content is None:
         raise HTTPException(
@@ -509,3 +520,74 @@ def export_network_report_printable_html(
         )
     return HTMLResponse(content=html_content)
 
+
+# ==============================================================================
+# Milestone 8.2 - 8.4: Passive NDR Flow Aggregation, Protocol Anomaly & DNS/TLS
+# ==============================================================================
+
+
+@router.post(
+    "/ndr/flows/analyze",
+    summary="Aggregate passive flows (8.2) and evaluate protocol anomalies (8.3)",
+)
+async def analyze_network_flows(
+    flows: List[FlowObservation],
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_MANAGE)),
+) -> Dict[str, Any]:
+    rollups = network_ndr_service.aggregate_flows(tenant_id=current_user.tenant_id, flows=flows)
+    anomalies = network_ndr_service.evaluate_protocol_anomalies(tenant_id=current_user.tenant_id, flows=flows)
+    return {
+        "rollups_updated": len(rollups),
+        "anomalies": [a.model_dump() for a in anomalies],
+    }
+
+
+@router.get(
+    "/ndr/flows/rollups",
+    summary="List aggregated passive flow rollups (8.2)",
+)
+async def list_network_flow_rollups(
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
+) -> Dict[str, Any]:
+    rollups = network_ndr_service.list_flow_rollups(tenant_id=current_user.tenant_id)
+    return {"items": [r.model_dump() for r in rollups], "total": len(rollups)}
+
+
+@router.post(
+    "/ndr/dns/analyze",
+    summary="Analyze passive DNS query for tunneling/DGA indicators (8.4)",
+)
+async def analyze_passive_dns(
+    obs: DnsQueryObservation,
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_MANAGE)),
+) -> Dict[str, Any]:
+    rec = network_ndr_service.analyze_dns_query(
+        tenant_id=current_user.tenant_id,
+        obs=obs,
+        actor_email=current_user.email,
+    )
+    return rec.model_dump()
+
+
+@router.get(
+    "/ndr/dns/logs",
+    summary="List passive DNS security logs (8.4)",
+)
+async def list_passive_dns_logs(
+    suspects_only: bool = False,
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_READ)),
+) -> Dict[str, Any]:
+    logs = network_ndr_service.list_dns_logs(tenant_id=current_user.tenant_id, suspects_only=suspects_only)
+    return {"items": [log_rec.model_dump() for log_rec in logs], "total": len(logs)}
+
+
+@router.post(
+    "/ndr/tls/profile",
+    summary="Profile passive TLS handshake metadata (8.4)",
+)
+async def profile_passive_tls(
+    obs: TlsHandshakeObservation,
+    current_user: TokenPayload = Depends(require_permission(PermissionCode.ASSETS_MANAGE)),
+) -> Dict[str, Any]:
+    finding = network_ndr_service.profile_tls_handshake(tenant_id=current_user.tenant_id, obs=obs)
+    return finding.model_dump()

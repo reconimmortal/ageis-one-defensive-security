@@ -1,6 +1,6 @@
 # AEGIS ONE — Technology Stack & Evaluation Matrix
 
-**Document Version:** 1.0.0  
+**Document Version:** 1.0.0
 **Status:** Approved (Ref: ADR-0001)
 
 ---

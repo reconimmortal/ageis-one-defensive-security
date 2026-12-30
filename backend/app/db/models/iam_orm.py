@@ -5,6 +5,7 @@ sessions, revoked access tokens, and registration invitations.
 
 Maps 1:1 to migration 0010_phase10b_session_lifecycle (PostgreSQL 16 & SQLite).
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
     """Declarative base for Phase 10.1B IAM and session lifecycle tables."""
+
     pass
 
 
@@ -63,9 +65,7 @@ class IamUser(Base):
     __tablename__ = "iam_users"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("iam_tenants.id"), nullable=False
-    )
+    tenant_id: Mapped[str] = mapped_column(String(128), ForeignKey("iam_tenants.id"), nullable=False)
     email: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     roles: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
@@ -97,12 +97,8 @@ class IamSession(Base):
     __tablename__ = "iam_sessions"
 
     session_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("iam_users.id"), nullable=False
-    )
-    tenant_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("iam_tenants.id"), nullable=False
-    )
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("iam_users.id"), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(128), ForeignKey("iam_tenants.id"), nullable=False)
     refresh_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     family_id: Mapped[str] = mapped_column(String(64), nullable=False)
     client_type: Mapped[str] = mapped_column(String(32), default="browser", nullable=False)
@@ -153,6 +149,31 @@ class IamRevokedToken(Base):
     __table_args__ = (Index("ix_iam_revoked_expires", "expires_at"),)
 
 
+class IamSessionRecoveryChallenge(Base):
+    """Single-use, purpose-bound, short-lived session recovery challenge."""
+
+    __tablename__ = "iam_session_recovery_challenges"
+
+    challenge_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("iam_users.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(128), ForeignKey("iam_tenants.id", ondelete="CASCADE"), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(32), default="session_recovery", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    consumed_by_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+    __table_args__ = (
+        Index("idx_recovery_challenge_user_tenant", "user_id", "tenant_id"),
+        Index("idx_recovery_challenge_expires", "expires_at"),
+    )
+
+
 class IamInvitation(Base):
     """Single-use tenant-scoped registration invitation."""
 
@@ -160,9 +181,7 @@ class IamInvitation(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    tenant_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("iam_tenants.id"), nullable=False
-    )
+    tenant_id: Mapped[str] = mapped_column(String(128), ForeignKey("iam_tenants.id"), nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     roles: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

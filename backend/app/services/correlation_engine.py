@@ -10,9 +10,9 @@ Constructs a graph of relationships (SecurityContextGraph) mapping:
 """
 
 import uuid
+from collections import OrderedDict, defaultdict, deque
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set
-from collections import defaultdict
+from typing import Any, Deque, Dict, List, Optional, Sequence, Set
 
 from backend.app.models.siem import (
     DetectionAlert,
@@ -25,6 +25,9 @@ from backend.app.models.siem import (
     SecurityIncident,
 )
 from backend.app.services.risk_scoring import risk_scoring_engine
+
+MAX_CORRELATION_ALERTS = 10_000
+MAX_CORRELATION_EVENTS = 50_000
 
 
 def _get_dt(ts: Any) -> datetime:
@@ -41,16 +44,18 @@ class EventCorrelationEngine:
 
     def __init__(self, correlation_window_seconds: int = 1800):
         self.correlation_window_seconds = correlation_window_seconds
-        # In-memory alert store for incremental correlation
-        self._alerts: List[DetectionAlert] = []
-        self._events_by_id: Dict[str, NormalizedSecurityEvent] = {}
+        # Memory-bounded alert & event stores for incremental correlation
+        self._alerts: Deque[DetectionAlert] = deque(maxlen=MAX_CORRELATION_ALERTS)
+        self._events_by_id: "OrderedDict[str, NormalizedSecurityEvent]" = OrderedDict()
 
     def add_alert(self, alert: DetectionAlert) -> None:
         """Register an alert for correlation and graph mapping."""
         self._alerts.append(alert)
 
     def add_event(self, event: NormalizedSecurityEvent) -> None:
-        """Register a constituent event for context mapping."""
+        """Register a constituent event for context mapping with FIFO capacity bound."""
+        if event.event_id not in self._events_by_id and len(self._events_by_id) >= MAX_CORRELATION_EVENTS:
+            self._events_by_id.popitem(last=False)
         self._events_by_id[event.event_id] = event
 
     def clear(self) -> None:
@@ -60,7 +65,7 @@ class EventCorrelationEngine:
     def build_context_graph(
         self,
         incident_id: str,
-        alerts: List[DetectionAlert],
+        alerts: Sequence[DetectionAlert],
         events: Optional[List[NormalizedSecurityEvent]] = None,
     ) -> SecurityContextGraph:
         """Construct a directed Security Context Graph visualizing entity relationships."""
@@ -150,14 +155,14 @@ class EventCorrelationEngine:
 
     def correlate_incidents(self, tenant_id: Optional[str] = None) -> List[SecurityIncident]:
         """Correlate buffered alerts into incidents, optionally filtered by tenant."""
-        alerts = self._alerts
+        alerts: Sequence[DetectionAlert] = self._alerts
         if tenant_id:
-            alerts = [a for a in alerts if a.tenant_id == tenant_id]
+            alerts = [a for a in self._alerts if a.tenant_id == tenant_id]
         return self.group_alerts_into_incidents(alerts, self._events_by_id)
 
     def group_alerts_into_incidents(
         self,
-        alerts: List[DetectionAlert],
+        alerts: Sequence[DetectionAlert],
         events_by_id: Dict[str, NormalizedSecurityEvent],
     ) -> List[SecurityIncident]:
         """Correlate alerts sharing common entities (asset, user, or IP) into incidents."""
@@ -198,7 +203,12 @@ class EventCorrelationEngine:
 
             # Collect affected entities
             affected_assets = list({a.asset_id for a in cluster_alerts if a.asset_id})
-            affected_users = list({a.user_id or a.user_email for a in cluster_alerts if a.user_id or a.user_email})
+            affected_users_set: Set[str] = set()
+            for a in cluster_alerts:
+                user_ref = a.user_id or a.user_email
+                if user_ref:
+                    affected_users_set.add(user_ref)
+            affected_users: List[str] = list(affected_users_set)
 
             # Calculate mathematical risk score
             target_asset = affected_assets[0] if affected_assets else None
@@ -219,21 +229,25 @@ class EventCorrelationEngine:
             # Build Chronological Timeline
             timeline_items = []
             for ev in constituent_events:
-                timeline_items.append({
-                    "timestamp": _get_dt(ev.timestamp).isoformat(),
-                    "type": "EVENT",
-                    "id": ev.event_id,
-                    "summary": f"{ev.event_type} on {ev.asset_id or 'unknown asset'}",
-                    "severity": ev.severity.value,
-                })
+                timeline_items.append(
+                    {
+                        "timestamp": _get_dt(ev.timestamp).isoformat(),
+                        "type": "EVENT",
+                        "id": ev.event_id,
+                        "summary": f"{ev.event_type} on {ev.asset_id or 'unknown asset'}",
+                        "severity": ev.severity.value,
+                    }
+                )
             for a in cluster_alerts:
-                timeline_items.append({
-                    "timestamp": _get_dt(a.timestamp).isoformat(),
-                    "type": "ALERT",
-                    "id": a.alert_id,
-                    "summary": a.title,
-                    "severity": a.severity.value,
-                })
+                timeline_items.append(
+                    {
+                        "timestamp": _get_dt(a.timestamp).isoformat(),
+                        "type": "ALERT",
+                        "id": a.alert_id,
+                        "summary": a.title,
+                        "severity": a.severity.value,
+                    }
+                )
             timeline_items.sort(key=lambda item: item["timestamp"])
 
             # Formulate title

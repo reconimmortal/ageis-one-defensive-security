@@ -1,7 +1,7 @@
 # AEGIS ONE — Functional & Non-Functional Requirements Specification
 
-**Document Version:** 1.0.0  
-**Status:** Approved Specification  
+**Document Version:** 1.0.0
+**Status:** Approved Specification
 **Framework Alignment:** NIST CSF 2.0, OWASP ASVS v4.0.3, ISO/IEC 25010
 
 ---

@@ -23,6 +23,7 @@ import uuid
 from abc import ABC, abstractmethod
 from enum import Enum
 from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
 
 from backend.app.audit.service import audit_service
@@ -56,6 +57,7 @@ def _sanitize_external_input(text: str, field_name: str = "input") -> str:
 
 class SecurityAgentType(str, Enum):
     """Specialized AI agent types across cybersecurity domains."""
+
     ENDPOINT = "ENDPOINT"
     IDENTITY = "IDENTITY"
     NETWORK = "NETWORK"
@@ -65,6 +67,7 @@ class SecurityAgentType(str, Enum):
 
 class AIRecommendation(BaseModel):
     """Structured, explainable recommendation produced by a specialized AI agent."""
+
     recommendation_id: str
     action_type: str = "INVESTIGATION"  # INVESTIGATION | FORENSIC_COLLECTION | POLICY_REVIEW
     summary: str
@@ -72,13 +75,13 @@ class AIRecommendation(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     suggested_for_role: str = "Security Analyst"
     is_automated_execution_permitted: bool = Field(
-        default=False,
-        description="Strictly False. Autonomous execution is forbidden."
+        default=False, description="Strictly False. Autonomous execution is forbidden."
     )
 
 
 class AgentAnalysisRequest(BaseModel):
     """Input payload for specialized AI analysis request."""
+
     target_id: str
     target_type: str  # alert | incident | entity
     alert: Optional[DetectionAlert] = None
@@ -89,6 +92,7 @@ class AgentAnalysisRequest(BaseModel):
 
 class AgentAnalysisResponse(BaseModel):
     """Standardized output schema for specialized AI security agents."""
+
     agent_name: str
     agent_type: SecurityAgentType = SecurityAgentType.INCIDENT_ANALYSIS
     agent_version: str = "1.0.0-deterministic"
@@ -100,14 +104,14 @@ class AgentAnalysisResponse(BaseModel):
     mitre_attack_mappings: List[str] = Field(default_factory=list)
     recommendations: List[AIRecommendation] = Field(default_factory=list)
     automated_actions_permitted: bool = Field(
-        default=False,
-        description="Strictly False. Autonomous execution is forbidden."
+        default=False, description="Strictly False. Autonomous execution is forbidden."
     )
     limitations: List[str] = Field(default_factory=list)
 
     def __await__(self):
         async def _resolve():
             return self
+
         return _resolve().__await__()
 
 
@@ -118,6 +122,7 @@ AIAssessmentResponse = AgentAnalysisResponse
 # ==============================================================================
 # Agent Interface Protocols (Future Multi-Agent System Contracts)
 # ==============================================================================
+
 
 class EndpointSecurityAgentInterface(ABC):
     """Interface for future Endpoint Security Analysis Agent."""
@@ -153,9 +158,7 @@ class ThreatIntelligenceAgentInterface(ABC):
     """Interface for future Threat Intelligence Correlation Agent."""
 
     @abstractmethod
-    async def correlate_threat_indicators(
-        self, indicators: List[str]
-    ) -> AgentAnalysisResponse:
+    async def correlate_threat_indicators(self, indicators: List[str]) -> AgentAnalysisResponse:
         pass
 
 
@@ -175,6 +178,7 @@ class IncidentAnalysisAgentInterface(ABC):
 # Deterministic Reference Baseline Agent
 # ==============================================================================
 
+
 class DeterministicBaselineAgent(IncidentAnalysisAgentInterface):
     """Deterministic reference implementation demonstrating the AI contract without external LLM dependencies."""
 
@@ -182,8 +186,8 @@ class DeterministicBaselineAgent(IncidentAnalysisAgentInterface):
         self.name = name
         self.agent_type = SecurityAgentType.INCIDENT_ANALYSIS
 
-    def analyze(self, request: AgentAnalysisRequest) -> AgentAnalysisResponse:
-        """Analyze an alert or incident deterministically (compatible with sync or async callers)."""
+    def _analyze_sync(self, request: AgentAnalysisRequest) -> AgentAnalysisResponse:
+        """Execute deterministic alert/incident analysis without external LLM dependencies."""
         target_name = request.target_id
         alert = request.alert
         technique = alert.mitre_attack_technique if alert else "T1078"
@@ -221,6 +225,10 @@ class DeterministicBaselineAgent(IncidentAnalysisAgentInterface):
             ],
         )
 
+    async def analyze(self, request: AgentAnalysisRequest) -> AgentAnalysisResponse:
+        """Analyze an alert or incident deterministically per IncidentAnalysisAgentInterface."""
+        return self._analyze_sync(request)
+
     async def synthesize_incident(self, incident: SecurityIncident) -> AgentAnalysisResponse:
         req = AgentAnalysisRequest(
             target_id=incident.incident_id,
@@ -237,6 +245,7 @@ BaselineIncidentAnalysisAgent = DeterministicBaselineAgent
 # ==============================================================================
 # Phase 7 — Concrete Specialist AI Agent Implementations
 # ==============================================================================
+
 
 class EndpointSecurityAgent(EndpointSecurityAgentInterface):
     """Deterministic endpoint security agent that analyzes telemetry for behavioral anomalies.
@@ -356,8 +365,12 @@ class IdentitySecurityAgent(IdentitySecurityAgentInterface):
 
         # Count distinct IP addresses (travel anomaly heuristic)
         ip_set = {e.ip_address for e in events if e.ip_address}
-        failed_auth = [e for e in events if "FAILED" in (e.event_type or "").upper() or "FAIL" in (e.event_type or "").upper()]
-        priv_events = [e for e in events if "PRIV" in (e.event_type or "").upper() or "ESCALAT" in (e.event_type or "").upper()]
+        failed_auth = [
+            e for e in events if "FAILED" in (e.event_type or "").upper() or "FAIL" in (e.event_type or "").upper()
+        ]
+        priv_events = [
+            e for e in events if "PRIV" in (e.event_type or "").upper() or "ESCALAT" in (e.event_type or "").upper()
+        ]
 
         anomaly_count = len(failed_auth) + len(priv_events) + (1 if len(ip_set) > 3 else 0)
         confidence = min(0.95, 0.60 + (anomaly_count * 0.06))
@@ -366,11 +379,17 @@ class IdentitySecurityAgent(IdentitySecurityAgentInterface):
             f"Identity analysis for '{safe_email}': {len(events)} total event(s) examined.",
         ]
         if failed_auth:
-            hypotheses.append(f"{len(failed_auth)} failed authentication attempt(s) detected — possible brute force or credential stuffing.")
+            hypotheses.append(
+                f"{len(failed_auth)} failed authentication attempt(s) detected — possible brute force or credential stuffing."
+            )
         if priv_events:
-            hypotheses.append(f"{len(priv_events)} privilege-related event(s) observed — possible privilege escalation.")
+            hypotheses.append(
+                f"{len(priv_events)} privilege-related event(s) observed — possible privilege escalation."
+            )
         if len(ip_set) > 3:
-            hypotheses.append(f"Authentication from {len(ip_set)} distinct IP addresses — possible account sharing or impossible travel.")
+            hypotheses.append(
+                f"Authentication from {len(ip_set)} distinct IP addresses — possible account sharing or impossible travel."
+            )
 
         recommendations = [
             AIRecommendation(
@@ -441,9 +460,7 @@ class ThreatIntelAgent(ThreatIntelligenceAgentInterface):
         self.agent_type = SecurityAgentType.THREAT_INTEL
         self.version = "7.0.0-deterministic"
 
-    async def correlate_threat_indicators(
-        self, indicators: List[str]
-    ) -> AgentAnalysisResponse:
+    async def correlate_threat_indicators(self, indicators: List[str]) -> AgentAnalysisResponse:
         """Correlate threat indicators and produce enriched advisory analysis."""
         # Sanitize all external indicator inputs
         safe_indicators = [_sanitize_external_input(ind, f"indicator[{i}]") for i, ind in enumerate(indicators)]
@@ -456,7 +473,9 @@ class ThreatIntelAgent(ThreatIntelligenceAgentInterface):
 
         # Classify indicators by type pattern
         ip_count = sum(1 for ind in safe_indicators if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", ind))
-        domain_count = sum(1 for ind in safe_indicators if re.match(r"^[a-z0-9][a-z0-9.\-]+\.[a-z]{2,}$", ind, re.IGNORECASE))
+        domain_count = sum(
+            1 for ind in safe_indicators if re.match(r"^[a-z0-9][a-z0-9.\-]+\.[a-z]{2,}$", ind, re.IGNORECASE)
+        )
         hash_count = sum(1 for ind in safe_indicators if re.match(r"^[0-9a-f]{64}$", ind, re.IGNORECASE))
 
         if ip_count:
@@ -537,10 +556,14 @@ class IncidentAnalysisAgent(IncidentAnalysisAgentInterface):
             f"Associated MITRE ATT&CK technique: {technique}.",
         ]
         if alert:
-            safe_title = _sanitize_external_input(alert.title if hasattr(alert, 'title') else "Unknown alert", "alert_title")
+            safe_title = _sanitize_external_input(
+                alert.title if hasattr(alert, "title") else "Unknown alert", "alert_title"
+            )
             hypotheses.append(f"Alert: '{safe_title}' — confidence: {alert.confidence}.")
         if incident:
-            safe_inc_title = _sanitize_external_input(incident.title if hasattr(incident, 'title') else "Unknown incident", "incident_title")
+            safe_inc_title = _sanitize_external_input(
+                incident.title if hasattr(incident, "title") else "Unknown incident", "incident_title"
+            )
             hypotheses.append(f"Incident: '{safe_inc_title}' — {len(incident.alert_ids)} associated alert(s).")
         if is_high_risk:
             hypotheses.append(f"Risk score {risk_score} exceeds HIGH threshold — expedited analyst triage recommended.")

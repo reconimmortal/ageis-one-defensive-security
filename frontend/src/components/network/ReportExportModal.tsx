@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ReportGenerateResponse } from './types';
 import { apiFetch } from '../../utils/apiClient';
-import { FileText, Download, CheckCircle2, Shield, X, Printer } from 'lucide-react';
+import { FileText, Download, CheckCircle2, X, Printer } from 'lucide-react';
 
 interface ReportExportModalProps {
   isOpen: boolean;
@@ -51,14 +51,50 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
     }
   };
 
-  const downloadCsv = (section: string) => {
+  const downloadCsv = async (section: string) => {
     if (!report) return;
-    window.open(`/api/v1/network/reports/${report.report_id}/export/csv?section=${section}`, '_blank');
+    setError(null);
+    try {
+      const res = await apiFetch(
+        `/api/v1/network/reports/${encodeURIComponent(report.report_id)}/export/csv?section=${encodeURIComponent(section)}`
+      );
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.detail || `CSV export failed: HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aegis_network_${section}_${report.report_id}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to download CSV export.');
+    }
   };
 
-  const openPrintableHtml = () => {
+  const openPrintableHtml = async () => {
     if (!report) return;
-    window.open(`/api/v1/network/reports/${report.report_id}/export/pdf`, '_blank');
+    setError(null);
+    try {
+      const res = await apiFetch(
+        `/api/v1/network/reports/${encodeURIComponent(report.report_id)}/export/pdf`
+      );
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.detail || `Printable report export failed: HTTP ${res.status}`);
+      }
+      const htmlText = await res.text();
+      const blob = new Blob([htmlText], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to open printable report.');
+    }
   };
 
   return (

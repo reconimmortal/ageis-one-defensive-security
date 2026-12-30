@@ -11,17 +11,17 @@
 | **DOM-A** | Endpoint & Device Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 5 (Completed)** |
 | **DOM-B** | Network & Infrastructure Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 8.6 (Completed)** |
 | **DOM-C** | Identity & Access Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 4 (Completed)** |
-| **DOM-D** | Application & Web Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-E** | Cloud & Infrastructure Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-F** | Data Security & Privacy | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-G** | Email, Browser & Human Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
+| **DOM-D** | Application & Web Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
+| **DOM-E** | Cloud & Infrastructure Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
+| **DOM-F** | Data Security & Privacy | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
+| **DOM-G** | Email, Browser & Human Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
 | **DOM-H** | Security Operations & Intelligence (SIEM/SOAR)| Yes | Yes | Yes | Yes | Yes | `TESTED` | **Phase 7 & 9 (Completed)** |
-| **DOM-I** | AI Security (*AI for Cyber* & *Cyber for AI*) | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-J** | IoT / OT / ICS Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-K** | Zero Trust Architecture | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-L** | Mobile Security | Yes | No | No | No | No | `PLANNED` | Phase 9 |
-| **DOM-M** | Compliance & Governance | Yes | No | No | No | No | `PLANNED` | Phase 10 |
-| **DOM-N** | Enterprise & Multi-Platform Management | Yes | In Design | Yes | Yes | Yes | `IN DESIGN` | Phase 1 & 3-4 |
+| **DOM-I** | AI Security (*AI for Cyber* & *Cyber for AI*) | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
+| **DOM-J** | IoT / OT / ICS Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
+| **DOM-K** | Zero Trust Architecture | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
+| **DOM-L** | Mobile Security | Yes | Yes | Yes | Yes | Yes | `TESTED` | Phase 9 |
+| **DOM-M** | Compliance & Governance | Yes | Yes | Yes | Yes | Yes | `LOCALLY_VERIFIED` | Phase 10 (Local SQLite/In-Memory) |
+| **DOM-N** | Enterprise & Multi-Platform Management | Yes | Yes | Yes | Yes | Yes | `LOCALLY_VERIFIED` | Phase 10 (Local SQLite/In-Memory) |
 
 ---
 

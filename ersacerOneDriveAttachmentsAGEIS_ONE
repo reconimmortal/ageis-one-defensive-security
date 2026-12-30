@@ -1,0 +1,12 @@
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m277[m[36m:[m        """Ensures the [1;31mschema_migrations[m ledger table exists."""
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m280[m[36m:[m            CREATE TABLE IF NOT EXISTS [1;31mschema_migrations[m (
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m288[m[36m:[m            CREATE TABLE IF NOT EXISTS [1;31mschema_migrations[m (
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m296[m[36m:[m    async def get_[1;31mapplied_migrations[m(self, conn: AsyncConnection) -> Dict[str, str]:
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m297[m[36m:[m        """Returns dict of {version: checksum} from [1;31mschema_migrations[m."""
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m298[m[36m:[m        result = await conn.exec_driver_sql("SELECT version, checksum FROM [1;31mschema_migrations[m")
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m326[m[36m:[m        applied = await self.get_[1;31mapplied_migrations[m(conn)
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m348[m[36m:[m                text("INSERT INTO [1;31mschema_migrations[m (version, checksum) VALUES (:version, :checksum)"),
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m400[m[36m:[m                        text("INSERT INTO [1;31mschema_migrations[m (version, checksum) VALUES (:version, :checksum)"),
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m405[m[36m:[m                        text("DELETE FROM [1;31mschema_migrations[m WHERE version = :version"),
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m434[m[36m:[m                            text("INSERT INTO [1;31mschema_migrations[m (version, checksum) VALUES (:version, :checksum)"),
+[35mbackend/app/db/migrations/manager.py[m[36m:[m[32m439[m[36m:[m                            text("DELETE FROM [1;31mschema_migrations[m WHERE version = :version"),

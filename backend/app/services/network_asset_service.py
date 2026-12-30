@@ -13,19 +13,15 @@ Provides:
 
 import hashlib
 import hmac
-import json
 import logging
-import math
 import secrets
-import sys
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from backend.app.audit.service import audit_service
 from backend.app.models.network import (
-    AdapterRegisterRequest,
     AdapterRegisterResponse,
     AssetLifecycleStatus,
     NetworkAdapterRecord,
@@ -49,7 +45,7 @@ MAX_EPS_BURST_ADAPTER = 2_500
 BURST_WINDOW_SECONDS = 5.0
 MAX_MBPS_ADAPTER = 5.0 * 1024 * 1024  # 5 MB/s
 MAX_BATCH_EVENTS = 500
-MAX_BATCH_BYTES = 2 * 1024 * 1024     # 2 MB per request
+MAX_BATCH_BYTES = 2 * 1024 * 1024  # 2 MB per request
 MAX_QUEUE_PER_ADAPTER = 10_000
 MAX_MEMORY_PER_ADAPTER_BYTES = 50 * 1024 * 1024  # 50 MB
 
@@ -65,6 +61,7 @@ MAX_ASSETS_PER_TENANT = 20_000
 # ==============================================================================
 # Dual Token-Bucket Rate Limiter
 # ==============================================================================
+
 
 class DualTokenBucketLimiter:
     """Token-bucket and sliding-window rate limiter supporting sustained and burst rates."""
@@ -122,12 +119,16 @@ class DualTokenBucketLimiter:
             self.sustained_tokens = 0.0
             return True, None
         else:
-            return False, f"EPS limit exceeded: requested {event_count} events (available sustained: {int(self.sustained_tokens)}, burst: {int(self.burst_tokens)})"
+            return (
+                False,
+                f"EPS limit exceeded: requested {event_count} events (available sustained: {int(self.sustained_tokens)}, burst: {int(self.burst_tokens)})",
+            )
 
 
 # ==============================================================================
 # Master Network Asset & Passive Ingestion Service
 # ==============================================================================
+
 
 class NetworkAssetService:
     """Master orchestrator for network asset inventory, adapter security, and passive telemetry."""
@@ -176,7 +177,7 @@ class NetworkAssetService:
         expires_at: Optional[datetime] = None,
     ) -> AdapterRegisterResponse:
         """Register a new network adapter and generate a high-entropy secret API key.
-        
+
         The raw key is returned exactly once in the response and never persisted.
         """
         raw_key = f"sec_adp_{uuid.uuid4().hex[:12]}_{secrets.token_hex(16)}"
@@ -224,9 +225,7 @@ class NetworkAssetService:
             tenant_id=record.tenant_id,
         )
 
-    def rotate_adapter_key(
-        self, tenant_id: str, adapter_id: str, actor_email: str
-    ) -> Tuple[bool, str, Optional[str]]:
+    def rotate_adapter_key(self, tenant_id: str, adapter_id: str, actor_email: str) -> Tuple[bool, str, Optional[str]]:
         """Rotate an adapter API key, revoking the prior key hash atomically."""
         adapter = self._adapters_by_id.get(adapter_id)
         if not adapter or adapter.tenant_id != tenant_id:
@@ -254,9 +253,7 @@ class NetworkAssetService:
         )
         return True, "Adapter key rotated successfully.", new_raw_key
 
-    def deactivate_adapter(
-        self, tenant_id: str, adapter_id: str, actor_email: str
-    ) -> Tuple[bool, str]:
+    def deactivate_adapter(self, tenant_id: str, adapter_id: str, actor_email: str) -> Tuple[bool, str]:
         """Deactivate/revoke an adapter, blocking further telemetry ingestion."""
         adapter = self._adapters_by_id.get(adapter_id)
         if not adapter or adapter.tenant_id != tenant_id:
@@ -301,10 +298,7 @@ class NetworkAssetService:
 
     def list_adapters(self, tenant_id: str) -> List[NetworkAdapterRecord]:
         """List registered adapters strictly filtered by tenant_id."""
-        return [
-            adp for adp in self._adapters_by_id.values()
-            if adp.tenant_id == tenant_id
-        ]
+        return [adp for adp in self._adapters_by_id.values() if adp.tenant_id == tenant_id]
 
     # ==========================================================================
     # Passive Telemetry Ingestion & Tenant Spoofing Defense
@@ -348,8 +342,10 @@ class NetworkAssetService:
             )
 
         # 2. Batch Limits: 500 events OR 2 MB payload max
-        estimated_bytes = raw_payload_bytes if raw_payload_bytes > 0 else sum(
-            len(e.model_dump_json().encode("utf-8")) for e in events
+        estimated_bytes = (
+            raw_payload_bytes
+            if raw_payload_bytes > 0
+            else sum(len(e.model_dump_json().encode("utf-8")) for e in events)
         )
 
         if len(events) > MAX_BATCH_EVENTS:
@@ -446,6 +442,7 @@ class NetworkAssetService:
         # Update dashboard aggregations
         try:
             from backend.app.services.network_dashboard_service import network_dashboard_service
+
             network_dashboard_service.record_telemetry_batch(tenant_id, events)
         except Exception as ex:
             logger.debug(f"Dashboard aggregation recording deferred: {ex}")
@@ -462,9 +459,7 @@ class NetworkAssetService:
     # Passive Asset Discovery & Lifecycle Management
     # ==========================================================================
 
-    def _resolve_or_create_asset(
-        self, tenant_id: str, ip: str, mac: Optional[str] = None
-    ) -> NetworkAssetRecord:
+    def _resolve_or_create_asset(self, tenant_id: str, ip: str, mac: Optional[str] = None) -> NetworkAssetRecord:
         """Find existing asset by MAC or IP index within tenant, or create a new DISCOVERED record."""
         tenant_assets = self._assets_by_tenant.setdefault(tenant_id, {})
         ip_idx = self._asset_ip_index.setdefault(tenant_id, {})

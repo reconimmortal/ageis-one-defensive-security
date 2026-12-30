@@ -50,7 +50,7 @@ export interface NetworkThreatMonitoring {
   rule_detections: NetworkRuleDetection[];
   top_suspicious_sources: Array<{ ip: string; alert_count: number; risk_score: number }>;
   top_suspicious_destinations: Array<{ ip: string; alert_count: number; risk_score: number }>;
-  threat_intel_matches: any[];
+  threat_intel_matches: unknown[];
   dns_security_events: Array<{
     query: string;
     resolved_ip: string;
@@ -58,7 +58,7 @@ export interface NetworkThreatMonitoring {
     timestamp: string;
     response_code: string;
   }>;
-  correlated_network_incidents: any[];
+  correlated_network_incidents: unknown[];
   generated_at: string;
 }
 
@@ -81,7 +81,7 @@ export interface NetworkAssetRecord {
   first_seen_at?: string;
   last_seen_at?: string;
   open_ports: number[];
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
 }
 
 export interface NetworkInvestigation {
@@ -107,15 +107,15 @@ export interface NetworkInvestigation {
     timestamp: string;
     response_code: string;
   }>;
-  ioc_matches: any[];
-  incident_timelines: any[];
+  ioc_matches: unknown[];
+  incident_timelines: unknown[];
   ai_summary?: {
     hypothesis_badge: string;
     summary: string;
     recommended_actions: string[];
     confidence_assessment: string;
   };
-  analyst_notes: any[];
+  analyst_notes: unknown[];
   generated_at: string;
 }
 
@@ -153,15 +153,15 @@ export interface ReportGenerateResponse {
   title: string;
   generated_at: string;
   window_hours: number;
-  executive_summary: Record<string, any>;
-  data_coverage_limitations: Record<string, any>;
-  asset_inventory: any[];
-  traffic_statistics: Record<string, any>;
-  detection_findings: any[];
-  dns_findings: any[];
-  threat_intel_matches: any[];
-  remediation_recommendations: any[];
-  mitre_attack_mappings: any[];
+  executive_summary: { posture_score?: number; [key: string]: unknown };
+  data_coverage_limitations: Record<string, unknown>;
+  asset_inventory: unknown[];
+  traffic_statistics: Record<string, unknown>;
+  detection_findings: unknown[];
+  dns_findings: unknown[];
+  threat_intel_matches: unknown[];
+  remediation_recommendations: unknown[];
+  mitre_attack_mappings: unknown[];
   evidence_count: number;
   hmac_signature: string;
 }

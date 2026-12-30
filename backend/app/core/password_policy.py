@@ -8,8 +8,14 @@ from typing import Tuple
 
 # Common weak passwords dictionary for immediate rejection
 COMMON_WEAK_PASSWORDS = {
-    "password12345", "admin12345678", "aegispassword", "welcome12345",
-    "letmein123456", "changeme12345", "iloveyou12345", "qwerty123456",
+    "password12345",
+    "admin12345678",
+    "aegispassword",
+    "welcome12345",
+    "letmein123456",
+    "changeme12345",
+    "iloveyou12345",
+    "qwerty123456",
 }
 
 

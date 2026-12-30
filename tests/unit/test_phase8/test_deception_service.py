@@ -11,20 +11,21 @@ Verifies:
 8. API endpoint handling with User context.
 """
 import time
-from typing import Any
+
 import pytest
+
+from backend.app.api.v1.endpoints import deception as deception_ep
 from backend.app.core.security import TokenPayload
 from backend.app.models.deception import (
-    DecoyCreateRequest,
-    DecoyType,
-    DecoyStatus,
-    HoneytokenCreateRequest,
-    HoneytokenType,
-    HoneytokenStatus,
     DeceptionInteractionEvent,
+    DecoyCreateRequest,
+    DecoyStatus,
+    DecoyType,
+    HoneytokenCreateRequest,
+    HoneytokenStatus,
+    HoneytokenType,
 )
 from backend.app.services.deception_service import DeceptionService
-from backend.app.api.v1.endpoints import deception as deception_ep
 
 
 @pytest.fixture
@@ -307,3 +308,43 @@ def test_api_endpoints_direct(user_tenant_a, user_tenant_b):
     overview = deception_ep.get_deception_overview(current_user=user_tenant_a)
     assert overview.total_active_decoys >= 0
     assert overview.rule_015_incident_count >= 1
+
+
+def test_deception_canary_hmac_secret_management_and_verification(monkeypatch):
+    """Verify stable configured HMAC secret, fail-closed prod validation, and constant-time verification."""
+    from pydantic import SecretStr
+
+    from backend.app.services import deception_service as dec_mod
+    from backend.app.services.deception_service import DeceptionService
+
+    # 1. Invalid short explicit salt rejected
+    with pytest.raises(ValueError, match="at least 16 characters"):
+        DeceptionService(secret_salt="too-short")
+
+    # 2. Production fail-closed on placeholder/weak secret
+    monkeypatch.setattr(dec_mod.settings, "AEGIS_ENV", "production")
+    monkeypatch.setattr(
+        dec_mod.settings,
+        "AEGIS_SECRET_KEY",
+        SecretStr("replace-with-a-secure-random-64-character-hex-string-for-dev-0000"),
+    )
+    with pytest.raises(ValueError, match="staging/production"):
+        DeceptionService()
+
+    # 3. High-entropy configured secret works across instances (multi-worker stability)
+    strong_key = SecretStr("K9!mP#2xL8$vR4@nQ7&wZ5^jB3*cT6%yH1(dF0)gN8+sM4-eA2=uV9_qW7")
+    monkeypatch.setattr(dec_mod.settings, "AEGIS_SECRET_KEY", strong_key)
+    svc1 = DeceptionService()
+    svc2 = DeceptionService()
+    sig = svc1._generate_canary_signature("tenant-a", "AWS_KEY", "seed-1")
+    assert svc2.verify_canary_signature("tenant-a", "AWS_KEY", "seed-1", sig) is True
+    assert svc2.verify_canary_signature("tenant-a", "AWS_KEY", "seed-1", "CANARY-000000000000000000000000") is False
+
+    seal = svc1._sign_audit_seal("rec-1", "tenant-a", "a" * 64)
+    assert svc2.verify_audit_seal("rec-1", "tenant-a", "a" * 64, seal) is True
+    assert svc2.verify_audit_seal("rec-1", "tenant-a", "a" * 64, "0" * 64) is False
+
+    # 4. Development fallback works with dev placeholder
+    monkeypatch.setattr(dec_mod.settings, "AEGIS_ENV", "development")
+    dev_svc = DeceptionService()
+    assert dev_svc._generate_canary_signature("t", "AWS_KEY", "s").startswith("CANARY-")

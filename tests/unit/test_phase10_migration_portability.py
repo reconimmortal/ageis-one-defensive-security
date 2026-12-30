@@ -6,14 +6,15 @@ tamper detection, and schema baseline adoption.
 
 import os
 import tempfile
-import pytest
 from pathlib import Path
+
+import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from backend.app.db.migrations.manager import (
-    MigrationManager,
-    MigrationChecksumError,
     CorruptedSchemaError,
+    MigrationChecksumError,
+    MigrationManager,
     split_sql_statements,
 )
 
@@ -95,8 +96,8 @@ async def test_sqlite_immediate_write_lock_and_concurrency():
         if os.path.exists(db_path):
             try:
                 os.remove(db_path)
-            except Exception:
-                pass
+            except FileNotFoundError:
+                pass  # file may already be removed, ignore safely
 
 
 @pytest.mark.asyncio
@@ -129,8 +130,8 @@ async def test_sqlite_atomic_rollback_on_failure():
         if os.path.exists(db_path):
             try:
                 os.remove(db_path)
-            except Exception:
-                pass
+            except FileNotFoundError:
+                pass  # file may already be removed, ignore safely
 
 
 @pytest.mark.asyncio
@@ -181,3 +182,35 @@ async def test_corrupted_partial_schema_detection(tmp_path: Path):
 
     assert "Corrupted schema detected" in str(exc_info.value)
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_parameterized_schema_migrations_ledger_crud_and_ordering(tmp_path: Path):
+    """Verify parameterized schema_migrations insertion, lookup, ordering, duplicate handling, and rollback."""
+    mgr = MigrationManager(migrations_dir=tmp_path)
+    (tmp_path / "0001_first_up.sql").write_text("CREATE TABLE t_first (id INT);", encoding="utf-8")
+    (tmp_path / "0001_first_down.sql").write_text("DROP TABLE t_first;", encoding="utf-8")
+    (tmp_path / "0002_second_up.sql").write_text("CREATE TABLE t_second (id INT);", encoding="utf-8")
+    (tmp_path / "0002_second_down.sql").write_text("DROP TABLE t_second;", encoding="utf-8")
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        await mgr.execute_migration(engine, "0001", "up")
+        await mgr.execute_migration(engine, "0002", "up")
+
+        async with engine.connect() as conn:
+            applied = await mgr.get_applied_migrations(conn)
+            assert list(applied.keys()) == ["0001", "0002"]
+            assert applied["0001"] == mgr.compute_checksum("CREATE TABLE t_first (id INT);")
+
+        # Duplicate execution is idempotent
+        dup_res = await mgr.execute_migration(engine, "0001", "up")
+        assert "already applied" in dup_res[0]
+
+        # Rollback deletes only the rolled-back version via parameterized DELETE
+        await mgr.execute_migration(engine, "0002", "down")
+        async with engine.connect() as conn:
+            applied_after = await mgr.get_applied_migrations(conn)
+            assert list(applied_after.keys()) == ["0001"]
+    finally:
+        await engine.dispose()

@@ -11,12 +11,12 @@ Covers:
 - Capacity eviction of resolved proposals.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from datetime import datetime, timezone, timedelta
 
 from backend.app.models.graph import HITLActionStatus
-from backend.app.services.hitl_service import HITLService, AUTOMATED_ACTIONS_PERMITTED
-
+from backend.app.services.hitl_service import AUTOMATED_ACTIONS_PERMITTED, HITLService
 
 # ==============================================================================
 # Fixtures

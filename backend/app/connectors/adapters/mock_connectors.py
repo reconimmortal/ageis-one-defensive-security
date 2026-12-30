@@ -2,6 +2,7 @@
 AEGIS ONE — Phase 9 Mock & Stub Connectors
 Safe local stub adapters — zero external network calls.
 """
+
 from __future__ import annotations
 
 from typing import Any, Dict

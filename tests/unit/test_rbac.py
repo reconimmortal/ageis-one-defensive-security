@@ -59,3 +59,34 @@ def test_unknown_role_denies_all_permissions():
     """Verify unknown or unassigned roles receive zero permissions (deny by default)."""
     perms = get_permissions_for_roles(["UnknownMaliciousRole"])
     assert len(perms) == 0
+
+
+def test_require_tenant_id_valid_and_missing():
+    """Verify require_tenant_id returns non-empty tenant_id and rejects blank/missing values with 403."""
+    import pytest
+    from fastapi import HTTPException
+
+    from backend.app.core.rbac import require_tenant_id
+    from backend.app.core.security import TokenPayload
+
+    valid = TokenPayload(
+        sub="u1",
+        tenant_id="  org-alpha  ",
+        email="u1@example.com",
+        roles=[RoleName.SECURITY_ANALYST],
+        exp=9999999999,
+        iat=1000000000,
+    )
+    assert require_tenant_id(valid) == "org-alpha"
+
+    blank = TokenPayload(
+        sub="u2",
+        tenant_id="   ",
+        email="u2@example.com",
+        roles=[RoleName.SECURITY_ANALYST],
+        exp=9999999999,
+        iat=1000000000,
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        require_tenant_id(blank)
+    assert exc_info.value.status_code == 403

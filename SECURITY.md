@@ -20,7 +20,7 @@ Security updates and patches are actively provided for:
 If you discover a security vulnerability or potential threat in AEGIS ONE:
 
 1. **Do NOT open a public GitHub issue.**
-2. Email your findings directly to the Security Team:  
+2. Email your findings directly to the Security Team:
    **`security@aegis-one.local`** (or designated security contact).
 3. Encrypt your advisory using our Security PGP Key (available in `configs/security/security-pgp.asc` once initialized).
 

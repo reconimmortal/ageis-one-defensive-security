@@ -7,6 +7,7 @@ Usage:
     python -m backend.app.cli bootstrap_admin
     python -m backend.app.cli gc_sessions
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,7 +31,11 @@ async def run_bootstrap_admin(
     admin_email = email or settings.AEGIS_BOOTSTRAP_ADMIN_EMAIL or os.environ.get("AEGIS_BOOTSTRAP_ADMIN_EMAIL")
     admin_password = (
         password
-        or (settings.AEGIS_BOOTSTRAP_ADMIN_PASSWORD.get_secret_value() if settings.AEGIS_BOOTSTRAP_ADMIN_PASSWORD else None)
+        or (
+            settings.AEGIS_BOOTSTRAP_ADMIN_PASSWORD.get_secret_value()
+            if settings.AEGIS_BOOTSTRAP_ADMIN_PASSWORD
+            else None
+        )
         or os.environ.get("AEGIS_BOOTSTRAP_ADMIN_PASSWORD")
     )
 
@@ -60,9 +65,7 @@ async def run_gc_sessions(
     """Execute bounded cleanup of expired sessions and revoked tokens."""
     svc = service or iam_service
     deleted_sessions, deleted_revoked = await svc.gc_expired_records(batch_limit=batch_limit)
-    print(
-        f"GC_COMPLETE deleted_sessions={deleted_sessions} deleted_revoked_tokens={deleted_revoked}"
-    )
+    print(f"GC_COMPLETE deleted_sessions={deleted_sessions} deleted_revoked_tokens={deleted_revoked}")
     return 0
 
 

@@ -14,13 +14,17 @@ SAFETY CONTROLS:
 - No automated remediation actions are initiated from graph analysis.
 """
 
+import json
 import logging
 import uuid
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from sqlalchemy.ext.asyncio import AsyncEngine
+
 from backend.app.audit.service import audit_service
+from backend.app.db.sqlite_persistence import extract_sqlite_path, open_sqlite_if_ready
 from backend.app.models.graph import (
     AttackPath,
     ChokePoint,
@@ -40,13 +44,169 @@ MAX_EDGES_PER_TENANT = 50_000
 class SecurityGraphService:
     """In-memory Security Context Graph with tenant isolation and attack path analysis."""
 
-    def __init__(self):
+    def __init__(self, db_url: Optional[str] = None):
         # tenant_id -> Dict[node_id, GraphNodeRecord]
         self._nodes_by_tenant: Dict[str, Dict[str, GraphNodeRecord]] = {}
         # tenant_id -> Dict[edge_id, GraphEdgeRecord]
         self._edges_by_tenant: Dict[str, Dict[str, GraphEdgeRecord]] = {}
         # tenant_id -> Dict[source_node_id, List[edge_id]] for fast traversal
         self._adjacency_by_tenant: Dict[str, Dict[str, List[str]]] = {}
+        self._sqlite_path: Optional[str] = extract_sqlite_path(db_url)
+
+    def configure_persistence(self, db_url: Optional[str]) -> None:
+        """Configure SQLite file-backed persistence for Security Graph tables (0007)."""
+        self._sqlite_path = extract_sqlite_path(db_url)
+
+    def load_from_db(self) -> int:
+        """Load persisted Security Graph nodes and edges from SQLite."""
+        loaded = 0
+        with open_sqlite_if_ready(self._sqlite_path, "security_graph_nodes") as conn:
+            if conn is None:
+                return 0
+            for row in conn.execute(
+                "SELECT node_id, tenant_id, node_type, label, properties, is_crown_jewel, "
+                "exposure_level, updated_at FROM security_graph_nodes"
+            ).fetchall():
+                node = GraphNodeRecord(
+                    node_id=row[0],
+                    tenant_id=row[1],
+                    node_type=GraphNodeType(row[2]),
+                    label=row[3],
+                    properties=json.loads(row[4] or "{}"),
+                    is_crown_jewel=bool(row[5]),
+                    exposure_level=row[6],
+                    updated_at=row[7],
+                )
+                self._nodes_by_tenant.setdefault(node.tenant_id, {})[node.node_id] = node
+                loaded += 1
+
+            for row in conn.execute(
+                "SELECT edge_id, tenant_id, source_id, target_id, relationship, weight, "
+                "observed_at, is_predicted FROM security_graph_edges"
+            ).fetchall():
+                edge = GraphEdgeRecord(
+                    edge_id=row[0],
+                    tenant_id=row[1],
+                    source_id=row[2],
+                    target_id=row[3],
+                    relationship=GraphEdgeType(row[4]),
+                    weight=row[5],
+                    observed_at=row[6],
+                    is_predicted=bool(row[7]),
+                )
+                self._edges_by_tenant.setdefault(edge.tenant_id, {})[edge.edge_id] = edge
+                self._adjacency_by_tenant.setdefault(edge.tenant_id, {}).setdefault(edge.source_id, []).append(
+                    edge.edge_id
+                )
+                loaded += 1
+        return loaded
+
+    async def aload_from_db(self, engine: AsyncEngine) -> int:
+        """Configure persistence from an async SQLAlchemy engine and load Security Graph state."""
+        self.configure_persistence(engine.url.render_as_string(hide_password=False))
+        if engine.dialect.name != "postgresql":
+            return self.load_from_db()
+
+        from sqlalchemy import text
+
+        loaded = 0
+        try:
+            async with engine.connect() as conn:
+                nodes = (
+                    await conn.execute(
+                        text(
+                            "SELECT node_id, tenant_id, node_type, label, properties, "
+                            "is_crown_jewel, exposure_level, updated_at "
+                            "FROM security_graph_nodes ORDER BY updated_at ASC"
+                        )
+                    )
+                ).fetchall()
+                for row in nodes:
+                    props = json.loads(row[4]) if isinstance(row[4], str) else (row[4] or {})
+                    node = GraphNodeRecord(
+                        node_id=row[0],
+                        tenant_id=row[1],
+                        node_type=GraphNodeType(row[2]),
+                        label=row[3],
+                        properties=props,
+                        is_crown_jewel=bool(row[5]),
+                        exposure_level=row[6],
+                        updated_at=row[7].isoformat() if hasattr(row[7], "isoformat") else str(row[7]),
+                    )
+                    self._nodes_by_tenant.setdefault(node.tenant_id, {})[node.node_id] = node
+                    loaded += 1
+
+                edges = (
+                    await conn.execute(
+                        text(
+                            "SELECT edge_id, tenant_id, source_id, target_id, relationship, weight, "
+                            "observed_at, is_predicted FROM security_graph_edges ORDER BY observed_at ASC"
+                        )
+                    )
+                ).fetchall()
+                for row in edges:
+                    edge = GraphEdgeRecord(
+                        edge_id=row[0],
+                        tenant_id=row[1],
+                        source_id=row[2],
+                        target_id=row[3],
+                        relationship=GraphEdgeType(row[4]),
+                        weight=row[5],
+                        observed_at=row[6].isoformat() if hasattr(row[6], "isoformat") else str(row[6]),
+                        is_predicted=bool(row[7]),
+                    )
+                    self._edges_by_tenant.setdefault(edge.tenant_id, {})[edge.edge_id] = edge
+                    adj = self._adjacency_by_tenant.setdefault(edge.tenant_id, {}).setdefault(edge.source_id, [])
+                    if edge.edge_id not in adj:
+                        adj.append(edge.edge_id)
+                    loaded += 1
+        except Exception as exc:
+            logger.warning(f"SecurityGraph PG load skipped: {exc}")
+        return loaded
+
+    def _persist_node(self, node: GraphNodeRecord) -> None:
+        with open_sqlite_if_ready(self._sqlite_path, "security_graph_nodes") as conn:
+            if conn is None:
+                return
+            conn.execute(
+                "INSERT INTO security_graph_nodes "
+                "(node_id, tenant_id, node_type, label, properties, is_crown_jewel, exposure_level, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(node_id) DO UPDATE SET label=excluded.label, properties=excluded.properties, "
+                "is_crown_jewel=excluded.is_crown_jewel, exposure_level=excluded.exposure_level, updated_at=excluded.updated_at",
+                (
+                    node.node_id,
+                    node.tenant_id,
+                    node.node_type.value,
+                    node.label,
+                    json.dumps(node.properties, default=str),
+                    1 if node.is_crown_jewel else 0,
+                    node.exposure_level,
+                    node.updated_at if isinstance(node.updated_at, str) else node.updated_at.isoformat(),
+                ),
+            )
+            conn.commit()
+
+    def _persist_edge(self, edge: GraphEdgeRecord) -> None:
+        with open_sqlite_if_ready(self._sqlite_path, "security_graph_edges") as conn:
+            if conn is None:
+                return
+            conn.execute(
+                "INSERT OR IGNORE INTO security_graph_edges "
+                "(edge_id, tenant_id, source_id, target_id, relationship, weight, observed_at, is_predicted) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    edge.edge_id,
+                    edge.tenant_id,
+                    edge.source_id,
+                    edge.target_id,
+                    edge.relationship.value,
+                    edge.weight,
+                    edge.observed_at if isinstance(edge.observed_at, str) else edge.observed_at.isoformat(),
+                    1 if edge.is_predicted else 0,
+                ),
+            )
+            conn.commit()
 
     # ------------------------------------------------------------------
     # Node Management
@@ -84,6 +244,7 @@ class SecurityGraphService:
             updated_at=datetime.now(timezone.utc),
         )
         tenant_nodes[node_id] = node
+        self._persist_node(node)
 
         audit_service.record_event(
             organization_id=tenant_id,
@@ -151,6 +312,7 @@ class SecurityGraphService:
         )
         tenant_edges[edge.edge_id] = edge
         adj.setdefault(source_id, []).append(edge.edge_id)
+        self._persist_edge(edge)
 
         audit_service.record_event(
             organization_id=tenant_id,
@@ -304,13 +466,15 @@ class SecurityGraphService:
                 next_id = edge.target_id
                 if next_id in path_nodes:
                     continue  # Prevent cycles
-                queue.append((
-                    next_id,
-                    path_nodes + [next_id],
-                    path_edges + [edge_id],
-                    has_predicted or edge.is_predicted,
-                    cum_weight * edge.weight,
-                ))
+                queue.append(
+                    (
+                        next_id,
+                        path_nodes + [next_id],
+                        path_edges + [edge_id],
+                        has_predicted or edge.is_predicted,
+                        cum_weight * edge.weight,
+                    )
+                )
 
         # Sort: confirmed paths first, then by risk score descending
         attack_paths.sort(key=lambda p: (not p.is_fully_confirmed, -p.calculated_risk_score))
@@ -326,7 +490,7 @@ class SecurityGraphService:
         crown_jewel_ids: Set[str] = {n.node_id for n in nodes_map.values() if n.is_crown_jewel}
 
         all_paths: List[AttackPath] = []
-        for node_id, node in nodes_map.items():
+        for node_id, _node in nodes_map.items():
             if node_id not in crown_jewel_ids:
                 paths = self.find_attack_paths(node_id, tenant_id, max_hops=5)
                 all_paths.extend(paths)
@@ -346,19 +510,19 @@ class SecurityGraphService:
         for node_id, path_count in sorted(node_path_count.items(), key=lambda x: -x[1]):
             if path_count == 0:
                 continue
-            node = nodes_map.get(node_id)
-            if node is None:
+            choke_node = nodes_map.get(node_id)
+            if choke_node is None:
                 continue
             impact_reduction = round((path_count / total_paths) * 100.0, 1)
             choke_points.append(
                 ChokePoint(
                     node_id=node_id,
-                    label=node.label,
-                    node_type=node.node_type,
+                    label=choke_node.label,
+                    node_type=choke_node.node_type,
                     blocked_paths_count=path_count,
                     impact_reduction_percent=impact_reduction,
                     recommendation=(
-                        f"Isolating or hardening '{node.label}' ({node.node_type.value}) "
+                        f"Isolating or hardening '{choke_node.label}' ({choke_node.node_type.value}) "
                         f"would disrupt {path_count} of {total_paths} identified attack path(s), "
                         f"reducing attack surface by approximately {impact_reduction}%."
                     ),

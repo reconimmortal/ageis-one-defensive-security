@@ -1,7 +1,7 @@
 # AEGIS ONE — Phase 9: Automated Orchestration & Playbooks Architecture
 
-**Status:** Implemented & Verified  
-**Phase:** Phase 9 (Milestones 9.1 – 9.9)  
+**Status:** Implemented & Verified
+**Phase:** Phase 9 (Milestones 9.1 – 9.9)
 **Safety Posture:** Dry-Run First • Strict Allowlist • Human Approval & Cryptographic `plan_digest` Binding
 
 ---

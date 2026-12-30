@@ -1,5 +1,4 @@
 """Unit tests for ControlledExecutor, ConnectorRegistry, and SSRFGuard."""
-import asyncio
 import pytest
 
 from backend.app.connectors.base import SSRFBlockedError, SSRFGuard
@@ -122,3 +121,33 @@ async def test_ssrf_guard_and_connector_secret_masking():
 
     # Cross-tenant lookup returns None
     assert await connector_registry.get_connector(conn.connector_id, "other-tenant") is None
+
+
+@pytest.mark.asyncio
+async def test_graph_add_annotation_handler_uses_asset_node_type():
+    from backend.app.models.graph import GraphNodeType
+    from backend.app.services.action_registry import action_registry
+    from backend.app.services.security_graph_service import security_graph_service
+
+    tenant = "t-graph-annot"
+    handler = action_registry.get_handler(AllowedActionType.GRAPH_ADD_ANNOTATION)
+    assert handler.is_mutating is True
+
+    result = await handler.execute(
+        tenant_id=tenant,
+        parameters={
+            "node_id": "asset-lateral-01",
+            "label": "LATERAL_MOVEMENT_ADVISORY",
+            "note": "Annotated by TPL-005",
+        },
+        actor_email="operator@aegis.local",
+    )
+    assert result["annotated"] is True
+    assert result["node_id"] == "asset-lateral-01"
+    assert result["label"] == "LATERAL_MOVEMENT_ADVISORY"
+
+    node = security_graph_service.get_node("asset-lateral-01", tenant_id=tenant)
+    assert node is not None
+    assert node.node_type == GraphNodeType.ASSET
+    assert node.properties["advisory_note"] == "Annotated by TPL-005"
+    assert security_graph_service.get_node("asset-lateral-01", tenant_id="other-tenant") is None

@@ -8,6 +8,7 @@ Safety invariants:
 - SSRFGuard validates base_url on registration
 - Circuit breaker opens after 3 consecutive failures for 60s
 """
+
 from __future__ import annotations
 
 import base64
@@ -22,8 +23,8 @@ from sqlalchemy import select
 
 from backend.app.connectors.base import ConnectorHealthStatus, SSRFGuard
 from backend.app.core.config import settings
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models.orchestration_orm import OrchConnector
+from backend.app.db.session import AsyncSessionLocal
 from backend.app.models.orchestration import (
     ConnectorAuthMode,
     ConnectorDomain,
@@ -40,7 +41,11 @@ def _wrap_secret(plaintext: Optional[str], tenant_id: str) -> Optional[str]:
     """Wrap a connector secret using HMAC-derived keystream; never stores plaintext."""
     if not plaintext:
         return None
-    secret_raw = settings.AEGIS_SECRET_KEY.get_secret_value() if hasattr(settings.AEGIS_SECRET_KEY, "get_secret_value") else str(settings.AEGIS_SECRET_KEY)
+    secret_raw = (
+        settings.AEGIS_SECRET_KEY.get_secret_value()
+        if hasattr(settings.AEGIS_SECRET_KEY, "get_secret_value")
+        else str(settings.AEGIS_SECRET_KEY)
+    )
     key = hashlib.pbkdf2_hmac(
         "sha256",
         secret_raw.encode("utf-8"),

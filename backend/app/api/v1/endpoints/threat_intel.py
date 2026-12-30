@@ -25,15 +25,13 @@ from pydantic import BaseModel, Field
 from backend.app.core.rbac import PermissionCode, require_permission
 from backend.app.core.security import TokenPayload
 from backend.app.models.graph import GraphEdgeType, GraphNodeType, HITLActionStatus
-from backend.app.models.threat_intel import IndicatorType
-from backend.app.services.hitl_service import hitl_service
-from backend.app.services.security_graph_service import security_graph_service
-from backend.app.services.threat_intel_service import threat_intel_service
 from backend.app.services.ai_interfaces import (
-    AgentAnalysisRequest,
     IncidentAnalysisAgent,
 )
+from backend.app.services.hitl_service import hitl_service
+from backend.app.services.security_graph_service import security_graph_service
 from backend.app.services.siem_service import siem_service
+from backend.app.services.threat_intel_service import threat_intel_service
 
 logger = logging.getLogger("aegis.backend.api.threat_intel")
 
@@ -46,6 +44,7 @@ _incident_agent = IncidentAnalysisAgent()
 # ==============================================================================
 # Request / Response Schemas
 # ==============================================================================
+
 
 class RegisterSourceRequest(BaseModel):
     name: str = Field(description="Display name of the threat feed source")
@@ -79,7 +78,9 @@ class AddEdgeRequest(BaseModel):
     target_id: str = Field(description="Target node ID")
     relationship: str = Field(description="Edge relationship type")
     weight: float = Field(default=1.0, ge=0.0, description="Edge weight/strength")
-    is_predicted: bool = Field(default=False, description="True for predicted risk vectors; False for confirmed telemetry")
+    is_predicted: bool = Field(
+        default=False, description="True for predicted risk vectors; False for confirmed telemetry"
+    )
 
 
 class ReviewProposalRequest(BaseModel):
@@ -90,6 +91,7 @@ class ReviewProposalRequest(BaseModel):
 # ==============================================================================
 # Threat Intelligence Feed Sources
 # ==============================================================================
+
 
 @router.post(
     "/sources",
@@ -142,6 +144,7 @@ async def list_threat_sources(
 # IoC Indicator Management
 # ==============================================================================
 
+
 @router.post(
     "/indicators",
     summary="Bulk ingest IoC indicators",
@@ -182,7 +185,7 @@ async def query_indicators(
         indicator_type=indicator_type,
         threat_actor=threat_actor,
     )
-    paged = indicators[offset: offset + limit]
+    paged = indicators[offset : offset + limit]
     return {
         "tenant_id": tenant_id,
         "total": len(indicators),
@@ -217,6 +220,7 @@ async def retroactive_ioc_scan(
 # IoC Match Results
 # ==============================================================================
 
+
 @router.get(
     "/matches",
     summary="Get IoC match results for tenant",
@@ -230,7 +234,7 @@ async def get_ioc_matches(
     """Retrieve stored IoC match results for the authenticated tenant."""
     tenant_id = token_payload.organization_id or "system"
     all_matches = threat_intel_service.get_matches(tenant_id=tenant_id)
-    paged = all_matches[offset: offset + limit]
+    paged = all_matches[offset : offset + limit]
     return {
         "tenant_id": tenant_id,
         "total": len(all_matches),
@@ -243,6 +247,7 @@ async def get_ioc_matches(
 # ==============================================================================
 # Security Context Graph
 # ==============================================================================
+
 
 @router.get(
     "/graph",
@@ -271,11 +276,11 @@ async def upsert_graph_node(
     tenant_id = token_payload.organization_id or "system"
     try:
         node_type = GraphNodeType(request.node_type.upper())
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Invalid node_type '{request.node_type}'. Valid types: {[t.value for t in GraphNodeType]}",
-        )
+        ) from exc
 
     node = security_graph_service.upsert_node(
         node_id=request.node_id,
@@ -307,11 +312,11 @@ async def add_graph_edge(
     tenant_id = token_payload.organization_id or "system"
     try:
         rel = GraphEdgeType(request.relationship.upper())
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Invalid relationship '{request.relationship}'. Valid types: {[t.value for t in GraphEdgeType]}",
-        )
+        ) from exc
 
     edge = security_graph_service.add_edge(
         source_id=request.source_id,
@@ -325,7 +330,9 @@ async def add_graph_edge(
     return {
         "status": "created",
         "edge": edge.model_dump(),
-        "is_predicted_note": "This edge is a predicted risk vector — not confirmed telemetry." if edge.is_predicted else "This edge is based on confirmed telemetry.",
+        "is_predicted_note": "This edge is a predicted risk vector — not confirmed telemetry."
+        if edge.is_predicted
+        else "This edge is based on confirmed telemetry.",
     }
 
 
@@ -383,6 +390,7 @@ async def get_choke_points(
 # ==============================================================================
 # HITL Action Proposal Management
 # ==============================================================================
+
 
 @router.get(
     "/hitl/proposals",
@@ -460,6 +468,7 @@ async def review_hitl_proposal(
 # ==============================================================================
 # AI Specialist Agent Analysis
 # ==============================================================================
+
 
 @router.get(
     "/agent-analysis/incident/{incident_id}",

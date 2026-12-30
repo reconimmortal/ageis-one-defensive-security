@@ -6,9 +6,12 @@ from pydantic import SecretStr, ValidationError
 from backend.app.core.config import Settings
 
 
-def test_settings_default_values():
+def test_settings_default_values(monkeypatch):
     """Verify default configuration attributes adhere to security specifications."""
+    for var in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "POSTGRES_SERVER"):
+        monkeypatch.delenv(var, raising=False)
     s = Settings(
+        _env_file=None,
         AEGIS_SECRET_KEY=SecretStr("test-secret-key-that-is-at-least-64-characters-long-for-phase10b"),
     )
     assert s.AEGIS_PLATFORM_NAME == "AEGIS ONE"

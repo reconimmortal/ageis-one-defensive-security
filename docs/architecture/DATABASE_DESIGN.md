@@ -1,8 +1,8 @@
 # AEGIS ONE — Database Architecture & Relational Schema Design
 
-**Document Version:** 1.0.0  
-**Phase:** Phase 2 (Technical Design)  
-**Status:** In Review / Design Baseline  
+**Document Version:** 1.0.0
+**Phase:** Phase 2 (Technical Design)
+**Status:** In Review / Design Baseline
 **Target Engine:** PostgreSQL 16+ with Row-Level Security (RLS)
 
 ---
@@ -186,8 +186,8 @@ CREATE POLICY tenant_isolation_policy ON assets
     FOR ALL
     USING (organization_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 ```
-*Application Rule:* Every database session acquires a connection from the pool and immediately executes:  
-`SET LOCAL app.current_tenant_id = 'tenant-uuid';`  
+*Application Rule:* Every database session acquires a connection from the pool and immediately executes:
+`SET LOCAL app.current_tenant_id = 'tenant-uuid';`
 Any attempt to query across tenant boundaries results in zero rows returned, eliminating SQL-injection cross-tenant leakage.
 
 ---

@@ -24,15 +24,15 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Dict, List, Optional
 
+from sensor.comms.client import SensorCommsClient
+from sensor.core.health import SensorHealthReporter
 from sensor.core.identity import DeviceIdentityManager
 from sensor.core.sensor_config import SensorConfig
-from sensor.core.health import SensorHealthReporter
-from sensor.comms.client import SensorCommsClient
 from sensor.fim.baseline import BaselineManager
+from sensor.fim.event_schema import FIMEvent, FIMEventType
 from sensor.fim.monitor import FIMMonitor
-from sensor.fim.event_schema import FIMEvent, FIMEventType, FIMEventSeverity
 
 logger = logging.getLogger("aegis.sensor.main")
 
@@ -64,9 +64,7 @@ class AegisSensor:
         self._identity = self._identity_mgr.load_or_create()
 
         # Bounded event queue
-        self._event_queue: queue.Queue = queue.Queue(
-            maxsize=self._config.max_queue_depth
-        )
+        self._event_queue: queue.Queue = queue.Queue(maxsize=self._config.max_queue_depth)
 
         # Comms client
         self._comms = SensorCommsClient(
@@ -76,9 +74,7 @@ class AegisSensor:
         )
 
         # Baseline manager
-        baseline_dir = self._config.baseline_dir or (
-            Path(os.path.expanduser("~")) / ".aegis_sensor" / "baselines"
-        )
+        baseline_dir = self._config.baseline_dir or (Path(os.path.expanduser("~")) / ".aegis_sensor" / "baselines")
         signing_secret = os.environ.get(
             "AEGIS_SENSOR_BASELINE_SECRET",
             "default-dev-baseline-signing-secret-change-in-prod",
@@ -111,7 +107,7 @@ class AegisSensor:
         self._shutdown_event = threading.Event()
         self._dispatcher_thread: Optional[threading.Thread] = None
 
-    def _emit_lifecycle_event(self, event_type: FIMEventType, details: dict = None) -> None:
+    def _emit_lifecycle_event(self, event_type: FIMEventType, details: Optional[Dict[str, object]] = None) -> None:
         event = FIMEvent(
             event_type=event_type,
             device_id=self._identity.device_id,
@@ -135,7 +131,7 @@ class AegisSensor:
     def _dispatch_loop(self) -> None:
         """Background thread: drain event queue and push batches to backend."""
         while not self._shutdown_event.is_set():
-            batch = []
+            batch: List[Dict[str, object]] = []
             # Drain up to EVENT_BATCH_SIZE events
             deadline = time.monotonic() + self.DISPATCH_INTERVAL
             while time.monotonic() < deadline and len(batch) < self.EVENT_BATCH_SIZE:
@@ -156,7 +152,7 @@ class AegisSensor:
         remaining = []
         while True:
             try:
-                event: FIMEvent = self._event_queue.get_nowait()
+                event = self._event_queue.get_nowait()
                 remaining.append(event.to_dict())
             except queue.Empty:
                 break
@@ -165,9 +161,7 @@ class AegisSensor:
 
     def start(self) -> None:
         """Start all sensor subsystems."""
-        logger.info(
-            f"AEGIS ONE Sensor starting — device_id={self._identity.device_id}"
-        )
+        logger.info(f"AEGIS ONE Sensor starting — device_id={self._identity.device_id}")
 
         # 1. Register with backend
         self._register_with_backend()

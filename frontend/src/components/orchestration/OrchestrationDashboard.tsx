@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { apiFetch } from '../../utils/apiClient';
 import {
   ApprovalRecord,
   ConnectorRegistration,
@@ -13,10 +14,11 @@ import { ApprovalsQueueTab } from './ApprovalsQueueTab';
 import { ExecutionHistoryTab } from './ExecutionHistoryTab';
 import { ConnectorsHealthTab } from './ConnectorsHealthTab';
 import { OutcomeTrackerModal } from './OutcomeTrackerModal';
+import { AuthRequiredState, ErrorState, LoadingState } from '../common/StateBanner';
 
 type SubTab = 'catalog' | 'approvals' | 'history' | 'connectors';
 
-export default function OrchestrationDashboard() {
+export default function OrchestrationDashboard({ onOpenLogin }: { onOpenLogin?: () => void }) {
   const [subTab, setSubTab] = useState<SubTab>('catalog');
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [templates, setTemplates] = useState<PlaybookDefinition[]>([]);
@@ -27,25 +29,41 @@ export default function OrchestrationDashboard() {
   const [dryRunPreview, setDryRunPreview] = useState<DryRunPreview | null>(null);
   const [outcomeRun, setOutcomeRun] = useState<ExecutionRun | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadAll = async () => {
+    setLoading(true);
+    setAuthRequired(false);
+    setError(null);
     try {
       const [sumRes, tplRes, pbRes, appRes, runRes, connRes] = await Promise.all([
-        fetch('/api/v1/orchestration/dashboard/summary'),
-        fetch('/api/v1/orchestration/playbooks/templates'),
-        fetch('/api/v1/orchestration/playbooks'),
-        fetch('/api/v1/orchestration/approvals'),
-        fetch('/api/v1/orchestration/runs'),
-        fetch('/api/v1/orchestration/connectors'),
+        apiFetch('/api/v1/orchestration/dashboard/summary'),
+        apiFetch('/api/v1/orchestration/playbooks/templates'),
+        apiFetch('/api/v1/orchestration/playbooks'),
+        apiFetch('/api/v1/orchestration/approvals'),
+        apiFetch('/api/v1/orchestration/runs'),
+        apiFetch('/api/v1/orchestration/connectors'),
       ]);
-      if (sumRes.ok) setSummary(await sumRes.json());
+      if ([sumRes, tplRes, pbRes, appRes, runRes, connRes].some((r) => r.status === 401)) {
+        setAuthRequired(true);
+        return;
+      }
+      if (!sumRes.ok) {
+        const d = await sumRes.json().catch(() => ({}));
+        throw new Error(d.detail || `Orchestration summary returned HTTP ${sumRes.status}`);
+      }
+      setSummary(await sumRes.json());
       if (tplRes.ok) setTemplates(await tplRes.json());
       if (pbRes.ok) setPlaybooks(await pbRes.json());
       if (appRes.ok) setApprovals(await appRes.json());
       if (runRes.ok) setRuns(await runRes.json());
       if (connRes.ok) setConnectors(await connRes.json());
-    } catch {
-      // Unauthenticated or offline preview
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load orchestration data.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -54,7 +72,7 @@ export default function OrchestrationDashboard() {
   }, []);
 
   const handleInstantiate = async (tplId: string) => {
-    const res = await fetch(`/api/v1/orchestration/playbooks/templates/${tplId}/instantiate`, {
+    const res = await apiFetch(`/api/v1/orchestration/playbooks/templates/${tplId}/instantiate`, {
       method: 'POST',
     });
     if (res.ok) {
@@ -64,7 +82,7 @@ export default function OrchestrationDashboard() {
   };
 
   const handleDryRun = async (playbookId: string) => {
-    const res = await fetch('/api/v1/orchestration/runs/dry-run', {
+    const res = await apiFetch('/api/v1/orchestration/runs/dry-run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -87,7 +105,7 @@ export default function OrchestrationDashboard() {
   };
 
   const handleRequestApproval = async (preview: DryRunPreview) => {
-    const res = await fetch('/api/v1/orchestration/approvals', {
+    const res = await apiFetch('/api/v1/orchestration/approvals', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -104,7 +122,7 @@ export default function OrchestrationDashboard() {
   };
 
   const handleApprove = async (approvalId: string) => {
-    await fetch(`/api/v1/orchestration/approvals/${approvalId}/approve`, {
+    await apiFetch(`/api/v1/orchestration/approvals/${approvalId}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason: 'Approved via console' }),
@@ -113,7 +131,7 @@ export default function OrchestrationDashboard() {
   };
 
   const handleReject = async (approvalId: string) => {
-    await fetch(`/api/v1/orchestration/approvals/${approvalId}/reject`, {
+    await apiFetch(`/api/v1/orchestration/approvals/${approvalId}/reject`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason: 'Rejected via console' }),
@@ -122,13 +140,30 @@ export default function OrchestrationDashboard() {
   };
 
   const handleSubmitOutcome = async (runId: string, feedback: string, notes: string) => {
-    await fetch(`/api/v1/orchestration/runs/${runId}/outcome`, {
+    await apiFetch(`/api/v1/orchestration/runs/${runId}/outcome`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ analyst_feedback: feedback, analyst_notes: notes }),
     });
     loadAll();
   };
+
+  if (loading && !summary) {
+    return <LoadingState label="Querying Orchestration & Playbooks..." />;
+  }
+
+  if (authRequired) {
+    return (
+      <AuthRequiredState
+        moduleName="Automated Orchestration & Playbooks"
+        onSignIn={() => onOpenLogin?.()}
+      />
+    );
+  }
+
+  if (error) {
+    return <ErrorState message={error} onRetry={loadAll} />;
+  }
 
   return (
     <div className="space-y-6">

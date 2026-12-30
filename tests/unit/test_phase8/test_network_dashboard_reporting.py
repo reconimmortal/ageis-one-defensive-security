@@ -1,10 +1,22 @@
 """Focused tests for Phase 8.6 Network Security Dashboard, Reporting & Final Integration."""
 
-import pytest
-from httpx import AsyncClient
+import time
 
+import pytest
+from fastapi import HTTPException
+
+from backend.app.api.v1.endpoints.network import (
+    export_network_report_csv,
+    export_network_report_printable_html,
+    generate_network_report,
+    get_network_asset_investigation,
+    get_network_dashboard_overview,
+    get_network_pipeline_health,
+    get_network_report_by_id,
+    get_network_threat_monitoring,
+)
+from backend.app.core.security import TokenPayload
 from backend.app.models.network import (
-    AssetLifecycleStatus,
     NetworkAdapterType,
     NetworkDirection,
     PassiveTelemetryEvent,
@@ -14,7 +26,6 @@ from backend.app.models.network import (
 from backend.app.services.network_asset_service import network_asset_service
 from backend.app.services.network_dashboard_service import (
     network_dashboard_service,
-    NETWORK_RULE_MAPPINGS,
 )
 from backend.app.services.network_report_service import (
     network_report_service,
@@ -228,21 +239,9 @@ def test_network_report_generation_and_provenance_hmac():
 # REST API Endpoint Controller Tests (Direct Endpoint Execution)
 # ==============================================================================
 
-from fastapi import HTTPException
-from backend.app.core.security import TokenPayload
-from backend.app.api.v1.endpoints.network import (
-    get_network_dashboard_overview,
-    get_network_threat_monitoring,
-    get_network_asset_investigation,
-    get_network_pipeline_health,
-    generate_network_report,
-    get_network_report_by_id,
-    export_network_report_csv,
-    export_network_report_printable_html,
-)
 
 
-import time
+
 
 @pytest.fixture
 def user_alpha() -> TokenPayload:
@@ -276,7 +275,13 @@ def test_api_dashboard_overview_endpoint(user_alpha: TokenPayload):
     assert res.tenant_id == "tenant_alpha"
     assert hasattr(res, "total_assets")
     assert hasattr(res, "time_series")
-    assert len(res.time_series) == 24
+    assert res.total_flow_count == 0
+    assert res.total_bytes_inbound == 0
+    assert res.total_bytes_outbound == 0
+    assert res.total_bytes_internal == 0
+    assert res.protocol_distribution == {}
+    assert res.telemetry_health["status"] == "NO_ADAPTERS"
+    assert res.time_series == []
 
 
 def test_api_dashboard_threats_endpoint(user_alpha: TokenPayload):

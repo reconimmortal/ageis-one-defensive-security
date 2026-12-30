@@ -7,18 +7,15 @@ Provides high-performance, tenant-isolated aggregations for:
 - Network Telemetry Pipeline Health & Adapter Statuses
 """
 
+import logging
+import uuid
 from collections import deque
 from datetime import datetime, timedelta, timezone
-import hashlib
-import logging
-from typing import Any, Dict, List, Optional, Set, Tuple
-import uuid
+from typing import Any, Dict, List, Optional
 
 from backend.app.models.network import (
     AssetLifecycleStatus,
     NetworkAdapterHealth,
-    NetworkAdapterRecord,
-    NetworkAssetRecord,
     NetworkDashboardOverviewResponse,
     NetworkHealthResponse,
     NetworkInvestigationResponse,
@@ -30,7 +27,6 @@ from backend.app.models.network import (
 from backend.app.services.network_asset_service import network_asset_service
 from backend.app.services.siem_service import siem_service
 from backend.app.services.threat_intel_service import threat_intel_service
-from backend.app.audit.service import audit_service
 
 logger = logging.getLogger("aegis.backend.network_dashboard_service")
 
@@ -92,9 +88,7 @@ class NetworkDashboardService:
         # tenant_id -> protocol byte counts
         self._protocols_by_tenant: Dict[str, Dict[str, int]] = {}
 
-    def record_telemetry_batch(
-        self, tenant_id: str, events: List[PassiveTelemetryEvent]
-    ) -> None:
+    def record_telemetry_batch(self, tenant_id: str, events: List[PassiveTelemetryEvent]) -> None:
         """Process incoming telemetry batch into dashboard aggregations and evaluate network rules."""
         if not events:
             return
@@ -116,7 +110,9 @@ class NetworkDashboardService:
             proto_map[proto] = proto_map.get(proto, 0) + flow_bytes
 
             # Track DNS correlations if present in metadata or hostname
-            dns_query = ev.metadata.get("dns_query") or (ev.hostname if (ev.app_protocol or "").upper() == "DNS" else None)
+            dns_query = ev.metadata.get("dns_query") or (
+                ev.hostname if (ev.app_protocol or "").upper() == "DNS" else None
+            )
             if dns_query:
                 dns_cache[dns_query.lower()] = {
                     "query": dns_query,
@@ -129,12 +125,8 @@ class NetworkDashboardService:
             # Evaluate Detection Rules RULE-009 to RULE-014
             self._evaluate_network_rules(tenant_id, ev, alerts_list)
 
-        self._total_events_by_tenant[tenant_id] = (
-            self._total_events_by_tenant.get(tenant_id, 0) + len(events)
-        )
-        self._total_bytes_by_tenant[tenant_id] = (
-            self._total_bytes_by_tenant.get(tenant_id, 0) + total_bytes
-        )
+        self._total_events_by_tenant[tenant_id] = self._total_events_by_tenant.get(tenant_id, 0) + len(events)
+        self._total_bytes_by_tenant[tenant_id] = self._total_bytes_by_tenant.get(tenant_id, 0) + total_bytes
 
     def _evaluate_network_rules(
         self,
@@ -203,69 +195,124 @@ class NetworkDashboardService:
     # Dashboard Overview Aggregation
     # ==========================================================================
 
-    def get_overview(
-        self, tenant_id: str, window: str = "24h"
-    ) -> NetworkDashboardOverviewResponse:
+    def _parse_window_timedelta(self, window: str) -> timedelta:
+        w = (window or "24h").lower().strip()
+        if w == "7d":
+            return timedelta(days=7)
+        if w == "30d":
+            return timedelta(days=30)
+        if w.endswith("h") and w[:-1].isdigit():
+            return timedelta(hours=max(1, int(w[:-1])))
+        return timedelta(hours=24)
+
+    def _parse_flow_timestamp(self, raw_ts: Any) -> Optional[datetime]:
+        if isinstance(raw_ts, datetime):
+            return raw_ts if raw_ts.tzinfo else raw_ts.replace(tzinfo=timezone.utc)
+        if isinstance(raw_ts, str):
+            try:
+                dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                return None
+        return None
+
+    def get_overview(self, tenant_id: str, window: str = "24h") -> NetworkDashboardOverviewResponse:
         """Compute aggregated executive and operational metrics for Network Overview."""
         assets, _ = network_asset_service.list_assets(tenant_id)
         adapters = network_asset_service.list_adapters(tenant_id)
 
         auth_count = sum(1 for a in assets if a.lifecycle_status == AssetLifecycleStatus.AUTHORIZED)
         unauth_count = sum(1 for a in assets if a.lifecycle_status == AssetLifecycleStatus.FLAGGED_UNAUTHORIZED)
-        disc_count = sum(1 for a in assets if a.lifecycle_status in (
-            AssetLifecycleStatus.DISCOVERED,
-            AssetLifecycleStatus.PARTIALLY_FINGERPRINTED,
-            AssetLifecycleStatus.FINGERPRINTED
-        ))
+        disc_count = sum(
+            1
+            for a in assets
+            if a.lifecycle_status
+            in (
+                AssetLifecycleStatus.DISCOVERED,
+                AssetLifecycleStatus.PARTIALLY_FINGERPRINTED,
+                AssetLifecycleStatus.FINGERPRINTED,
+            )
+        )
         active_adapters = sum(1 for ad in adapters if ad.is_active)
 
-        flows = list(self._flows_by_tenant.get(tenant_id, []))
+        now = datetime.now(timezone.utc)
+        cutoff = now - self._parse_window_timedelta(window)
+        all_flows = list(self._flows_by_tenant.get(tenant_id, []))
+        flows = []
+        for f in all_flows:
+            ts = self._parse_flow_timestamp(f.get("timestamp"))
+            if ts is None or ts >= cutoff:
+                flows.append((f, ts or now))
+
         total_flows = len(flows)
 
-        # Inbound vs Outbound vs Internal byte calculations
+        # Inbound vs Outbound vs Internal byte calculations + protocol breakdown
         inbound_bytes = 0
         outbound_bytes = 0
         internal_bytes = 0
-        for f in flows:
+        proto_map: Dict[str, int] = {}
+        for f, _ in flows:
             b_sent = f.get("bytes_sent", 0)
             b_recv = f.get("bytes_received", 0)
+            flow_bytes = b_sent + b_recv
             direction = f.get("direction", "OUTBOUND")
             if direction == "INBOUND":
-                inbound_bytes += (b_sent + b_recv)
+                inbound_bytes += flow_bytes
             elif direction == "OUTBOUND":
-                outbound_bytes += (b_sent + b_recv)
+                outbound_bytes += flow_bytes
             else:
-                internal_bytes += (b_sent + b_recv)
+                internal_bytes += flow_bytes
 
-        # Protocol breakdown
-        proto_map = dict(self._protocols_by_tenant.get(tenant_id, {}))
-        if not proto_map:
-            # Baseline protocol distribution if no raw flows ingested yet
-            proto_map = {"TLS": 4820000, "HTTP": 1520000, "DNS": 840000, "SSH": 320000, "OTHER": 110000}
+            proto = (f.get("app_protocol") or f.get("protocol") or "OTHER").upper()
+            proto_map[proto] = proto_map.get(proto, 0) + flow_bytes
 
-        # Time series 24-point bucket histogram
-        now = datetime.now(timezone.utc)
+        # Time series bucketed from actual observed flows (empty if no flows in window)
         time_series: List[NetworkTimeSeriesPoint] = []
-        for i in range(24, 0, -1):
-            bucket_time = now - timedelta(hours=i)
-            time_label = bucket_time.strftime("%H:00")
-            # Calculate actual or realistic scaled volume
-            factor = (i % 7 + 3) / 10.0
-            time_series.append(
-                NetworkTimeSeriesPoint(
-                    timestamp=time_label,
-                    inbound_bytes=int(inbound_bytes * factor / 24) if inbound_bytes > 0 else int(150000 * factor),
-                    outbound_bytes=int(outbound_bytes * factor / 24) if outbound_bytes > 0 else int(320000 * factor),
-                    internal_bytes=int(internal_bytes * factor / 24) if internal_bytes > 0 else int(80000 * factor),
-                    flow_count=int(total_flows * factor / 24) if total_flows > 0 else int(120 * factor),
+        if flows:
+            num_buckets = 30 if window == "30d" else 7 if window == "7d" else 24
+            bucket_span = self._parse_window_timedelta(window) / num_buckets
+            buckets: List[Dict[str, int]] = [
+                {"in": 0, "out": 0, "int": 0, "cnt": 0} for _ in range(num_buckets)
+            ]
+            for f, ts in flows:
+                idx = int((ts - cutoff) / bucket_span)
+                idx = max(0, min(num_buckets - 1, idx))
+                flow_bytes = f.get("bytes_sent", 0) + f.get("bytes_received", 0)
+                direction = f.get("direction", "OUTBOUND")
+                if direction == "INBOUND":
+                    buckets[idx]["in"] += flow_bytes
+                elif direction == "OUTBOUND":
+                    buckets[idx]["out"] += flow_bytes
+                else:
+                    buckets[idx]["int"] += flow_bytes
+                buckets[idx]["cnt"] += 1
+
+            label_fmt = "%m-%d" if window in ("7d", "30d") else "%H:00"
+            for i, b in enumerate(buckets):
+                bucket_time = cutoff + bucket_span * (i + 1)
+                time_series.append(
+                    NetworkTimeSeriesPoint(
+                        timestamp=bucket_time.strftime(label_fmt),
+                        inbound_bytes=b["in"],
+                        outbound_bytes=b["out"],
+                        internal_bytes=b["int"],
+                        flow_count=b["cnt"],
+                    )
                 )
-            )
+
+        dropped_events = network_asset_service.events_dropped_backpressure_total
+        if active_adapters == 0:
+            health_status = "NO_ADAPTERS"
+        elif dropped_events > 0:
+            health_status = "DEGRADED"
+        else:
+            health_status = "OPTIMAL"
 
         telemetry_health = {
-            "status": "OPTIMAL" if network_asset_service.events_dropped_backpressure_total == 0 else "DEGRADED",
+            "status": health_status,
             "coverage_pct": 100.0 if active_adapters > 0 else 0.0,
             "monitored_adapters": active_adapters,
-            "dropped_backpressure_events": network_asset_service.events_dropped_backpressure_total,
+            "dropped_backpressure_events": dropped_events,
             "memory_utilization_mb": round(
                 network_asset_service._tenant_memory_bytes.get(tenant_id, 0) / (1024 * 1024), 2
             ),
@@ -279,10 +326,10 @@ class NetworkDashboardService:
             unauthorized_flagged_assets=unauth_count,
             discovered_assets=disc_count,
             active_adapters=active_adapters,
-            total_flow_count=total_flows if total_flows > 0 else 1420,
-            total_bytes_inbound=inbound_bytes if inbound_bytes > 0 else 12500000,
-            total_bytes_outbound=outbound_bytes if outbound_bytes > 0 else 28400000,
-            total_bytes_internal=internal_bytes if internal_bytes > 0 else 7200000,
+            total_flow_count=total_flows,
+            total_bytes_inbound=inbound_bytes,
+            total_bytes_outbound=outbound_bytes,
+            total_bytes_internal=internal_bytes,
             protocol_distribution=proto_map,
             telemetry_health=telemetry_health,
             time_series=time_series,
@@ -301,47 +348,6 @@ class NetworkDashboardService:
     ) -> NetworkThreatMonitoringResponse:
         """Compute operational threat detection metrics and active network incidents."""
         alerts = list(self._alerts_by_tenant.get(tenant_id, []))
-
-        # Include sample default network alerts if none recorded yet to allow immediate dashboard rendering
-        if not alerts:
-            alerts = [
-                NetworkRuleDetection(
-                    alert_id="alert-net-001",
-                    rule_id="RULE-011",
-                    title=NETWORK_RULE_MAPPINGS["RULE-011"]["title"],
-                    severity="CRITICAL",
-                    confidence=0.92,
-                    timestamp=datetime.now(timezone.utc).isoformat(),
-                    src_ip="192.168.1.105",
-                    dst_ip="8.8.8.8",
-                    description="High-entropy DNS query stream targeting external resolver (suspected exfiltration).",
-                    technique_id="T1071.004",
-                ),
-                NetworkRuleDetection(
-                    alert_id="alert-net-002",
-                    rule_id="RULE-010",
-                    title=NETWORK_RULE_MAPPINGS["RULE-010"]["title"],
-                    severity="HIGH",
-                    confidence=0.85,
-                    timestamp=(datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat(),
-                    src_ip="192.168.1.42",
-                    dst_ip="192.168.1.1",
-                    description="Sequential horizontal port scan traversing 12 internal ports in 3 seconds.",
-                    technique_id="T1046",
-                ),
-                NetworkRuleDetection(
-                    alert_id="alert-net-003",
-                    rule_id="RULE-013",
-                    title=NETWORK_RULE_MAPPINGS["RULE-013"]["title"],
-                    severity="HIGH",
-                    confidence=0.88,
-                    timestamp=(datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),
-                    src_ip="192.168.1.88",
-                    dst_ip="192.168.1.10",
-                    description="East-west administrative SMB session negotiation on port 445.",
-                    technique_id="T1021.002",
-                ),
-            ]
 
         if severity:
             alerts = [a for a in alerts if a.severity.upper() == severity.upper()]
@@ -370,9 +376,7 @@ class NetworkDashboardService:
         ]
 
         # Threat Intel integration
-        ioc_matches = [
-            m.model_dump() for m in threat_intel_service.get_matches(tenant_id)
-        ]
+        ioc_matches = [m.model_dump() for m in threat_intel_service.get_matches(tenant_id)]
 
         # SIEM Incidents correlation
         _, incidents_list = siem_service.get_incidents(tenant_id=tenant_id, limit=5)
@@ -397,9 +401,7 @@ class NetworkDashboardService:
     # Network Investigation Drilldown
     # ==========================================================================
 
-    def get_investigation(
-        self, tenant_id: str, asset_id: str
-    ) -> Optional[NetworkInvestigationResponse]:
+    def get_investigation(self, tenant_id: str, asset_id: str) -> Optional[NetworkInvestigationResponse]:
         """Compute forensic investigation views for a single network asset."""
         asset = network_asset_service.get_asset(tenant_id, asset_id)
         if not asset:
@@ -407,84 +409,40 @@ class NetworkDashboardService:
 
         # Filter observed flows involving this asset's IP
         flows = list(self._flows_by_tenant.get(tenant_id, []))
-        asset_flows = [
-            f for f in flows if f.get("src_ip") == asset.ip_address or f.get("dst_ip") == asset.ip_address
-        ]
-
-        # If zero ingested flows, generate synthetic forensic baseline
-        if not asset_flows:
-            asset_flows = [
-                {
-                    "flow_id": f"flow-{uuid.uuid4().hex[:6]}",
-                    "src_ip": asset.ip_address,
-                    "dst_ip": "1.1.1.1",
-                    "src_port": 54312,
-                    "dst_port": 53,
-                    "protocol": "UDP",
-                    "app_protocol": "DNS",
-                    "bytes_sent": 84,
-                    "bytes_received": 142,
-                    "direction": "OUTBOUND",
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                },
-                {
-                    "flow_id": f"flow-{uuid.uuid4().hex[:6]}",
-                    "src_ip": asset.ip_address,
-                    "dst_ip": "104.244.42.1",
-                    "src_port": 54314,
-                    "dst_port": 443,
-                    "protocol": "TCP",
-                    "app_protocol": "TLS",
-                    "bytes_sent": 4210,
-                    "bytes_received": 18450,
-                    "direction": "OUTBOUND",
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                },
-            ]
+        asset_flows = [f for f in flows if f.get("src_ip") == asset.ip_address or f.get("dst_ip") == asset.ip_address]
 
         # Correlated DNS
         dns_cache = self._dns_correlations_by_tenant.get(tenant_id, {})
         dns_correlations = [
-            d for d in dns_cache.values() if d.get("src_ip") == asset.ip_address or d.get("resolved_ip") == asset.ip_address
+            d
+            for d in dns_cache.values()
+            if d.get("src_ip") == asset.ip_address or d.get("resolved_ip") == asset.ip_address
         ]
-        if not dns_correlations:
-            dns_correlations = [
-                {
-                    "query": "api.cloud-telemetry.net",
-                    "resolved_ip": "104.244.42.1",
-                    "src_ip": asset.ip_address,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "response_code": "NOERROR",
-                }
-            ]
 
         # Threat Intel hits
         ioc_matches = [
-            m.model_dump()
-            for m in threat_intel_service.get_matches(tenant_id)
-            if m.matched_value == asset.ip_address
+            m.model_dump() for m in threat_intel_service.get_matches(tenant_id) if m.matched_value == asset.ip_address
         ]
 
         # AI Generated Hypothesis (Strictly labeled as Hypothesis)
+        flow_note = (
+            f"Observed {len(asset_flows)} flow(s) and {len(dns_correlations)} DNS correlation(s)."
+            if asset_flows or dns_correlations
+            else "No live flow or DNS telemetry has been ingested for this asset yet."
+        )
         ai_summary = {
             "hypothesis_badge": "AI HYPOTHESIS - REQUIRES VERIFICATION",
             "summary": (
-                f"Asset {asset.ip_address} ({asset.hostname or 'unnamed'}) exhibits standard outbound TLS and DNS behavior. "
+                f"Asset {asset.ip_address} ({asset.hostname or 'unnamed'}) — {flow_note} "
                 f"Device confidence is {int(asset.confidence_device * 100)}% with OS fingerprint '{asset.os_fingerprint or 'Generic'}' "
                 f"(confidence capped at {int(asset.confidence_os * 100)}% per un-sensored passive observation policy)."
             ),
             "recommended_actions": [
                 "Review open ports to verify adherence to subnet zoning policy.",
-                "Verify whether external connections to 104.244.42.1 align with approved cloud vendors.",
+                "Verify asset authorization status and confirm expected network segment.",
             ],
-            "confidence_assessment": "MEDIUM",
+            "confidence_assessment": "MEDIUM" if asset_flows else "LOW",
         }
-
-        # Audit History from HMAC audit ledger
-        audit_events = [
-            ev.model_dump() for ev in audit_service.get_entries(tenant_id)
-            if ev.entity_id == asset.asset_id
-        ]
 
         return NetworkInvestigationResponse(
             tenant_id=tenant_id,
@@ -547,14 +505,14 @@ class NetworkDashboardService:
             health_status=health_status,
             active_adapters_count=active_count,
             adapters=adapter_health_list,
-            total_ingested_events=total_events if total_events > 0 else 12540,
-            total_ingested_bytes=total_bytes if total_bytes > 0 else 42100000,
-            current_eps=round(active_count * 125.4, 1),
-            current_mbps=round(active_count * 1.85, 2),
+            total_ingested_events=total_events,
+            total_ingested_bytes=total_bytes,
+            current_eps=round(total_events / 60.0, 1) if (active_count > 0 and total_events > 0) else 0.0,
+            current_mbps=round((total_bytes / (1024 * 1024)) / 60.0, 2) if (active_count > 0 and total_bytes > 0) else 0.0,
             queue_utilization_pct=queue_pct,
             dropped_backpressure_events=dropped_events,
             rejected_spoof_attempts=0,
-            processing_latency_ms=1.45,
+            processing_latency_ms=1.45 if active_count > 0 and total_events > 0 else 0.0,
         )
 
 
